@@ -138,15 +138,30 @@ export async function leave(): Promise<boolean> {
 
 // ---- Navegar ---------------------------------------------------------------------
 
-/** Troca de tela com o cartão se abrindo no quadro (e o contrário). */
+/**
+ * Troca de tela com o cartão se abrindo no quadro, e o contrário. Quem se move é uma cópia da miniatura,
+ * que não recebe cliques: a tela nova já funciona por baixo desde o primeiro instante.
+ */
 function transition(fn: () => void, id?: string) {
-  const run = () => flushSync(fn)
-  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { run(); return }
-  const mark = (on: boolean) => { const el = id && document.querySelector<HTMLElement>(`[data-card="${id}"]`); if (el) el.style.viewTransitionName = on ? 'quadro' : '' }
-  mark(true)
-  const t = document.startViewTransition(() => { mark(false); run(); mark(true) })
-  void t.finished.catch(() => {}).finally(() => mark(false))
-  void t.ready.catch(() => {})
+  const card = () => (id ? document.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`) : null), stage = () => document.querySelector<HTMLElement>('.stage')
+  const place = (el: HTMLElement | null) => { const r = el?.getBoundingClientRect(); return r && r.width ? { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: getComputedStyle(el!).borderTopLeftRadius } : null }
+  const opening = !stage(), from = place(card() ?? stage()), image = card()?.querySelector('img')?.src
+  flushSync(fn)
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const to = place(opening ? stage() : card()), src = image ?? card()?.querySelector('img')?.src
+  if (!from || !to) { document.querySelector('.app')?.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' }); return }
+  const ghost = document.createElement('div')
+  ghost.className = 'ghost'
+  if (src) {
+    const img = new Image()
+    img.src = src
+    img.alt = ''
+    ghost.append(img)
+    // A miniatura e o desenho real não têm o mesmo enquadramento: uma some antes de o outro aparecer.
+    img.animate(opening ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], { duration: opening ? 150 : 240, fill: 'both', easing: 'ease-out' })
+  }
+  document.body.append(ghost)
+  ghost.animate([{ ...from, opacity: 1 }, { ...to, opacity: 1, offset: 0.6 }, { ...to, opacity: 0 }], { duration: 380, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)', fill: 'forwards' }).finished.catch(() => {}).finally(() => ghost.remove())
 }
 
 async function enter(id: string, trail: { id: string; name: string }[]) {

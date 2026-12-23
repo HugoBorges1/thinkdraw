@@ -226,6 +226,9 @@ const flows = {
     // outro board: desfazer não alcança o anterior
     await newBoard(t); await k.press('Control+z'); await k.press('o'); await drag(page, [500, 300], [600, 380]); await k.press('Control+z'); await k.press('Control+z'); await k.press('Control+y')
     await home(t); assert.equal(files(dir).length, 2); assert.equal(read('Sem título').length, 2, 'o primeiro board ficou como estava'); assert.equal(read('Sem título 2').length, 1)
+    // desenhar enquanto a animação de abertura ainda corre
+    await page.click('.card .open >> nth=0'); await page.waitForSelector('.stage canvas'); await k.press('d'); await drag(page, [420, 600], [520, 690]); await page.waitForFunction(() => !document.querySelector('.rail .icon-btn[aria-label="Desfazer"]').disabled, null, { timeout: 2000 })
+    await k.press('Control+z'); await home(t)
     // copiar num board e colar em outro
     await page.click('.card .open >> nth=1'); await page.waitForSelector('.stage canvas'); await page.waitForTimeout(500); await k.press('Control+a'); await k.press('Control+c'); await page.waitForTimeout(250)
     await home(t); await page.locator('.card', { hasText: 'Sem título 2' }).locator('.open').click(); await page.waitForSelector('.stage canvas'); await page.waitForTimeout(500); await k.press('Control+v'); await page.waitForTimeout(300)
