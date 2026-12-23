@@ -293,9 +293,14 @@ export function fitView(list: El[] = elements(), max = 1.25) {
   if (!list.length) { setCamera(HOME); return }
   const scene = Scene.of(elements())
   const r = rectOf(list.flatMap((e) => corners(scene.map.has(e.id) ? scene.visual(e) : Scene.of(list).visual(e))))
-  const s = get(), left = s.library ? 264 : 72, right = 268, top = 24, bottom = 64
+  const s = get(), left = s.library ? 262 : 16, right = s.selection.length ? 268 : 16, top = 16, bottom = 16
   const w = Math.max(200, viewport.w - left - right), h = Math.max(200, viewport.h - top - bottom)
   const z = Math.min(max, Math.max(MIN_ZOOM, Math.min(w / (r.w + 60), h / (r.h + 60))))
   setCamera({ z, x: r.x + r.w / 2 - (left + w / 2) / z, y: r.y + r.h / 2 - (top + h / 2) / z })
 }
 export const viewCenter = () => toWorld({ x: viewport.w / 2, y: viewport.h / 2 })
+
+export function translateSelection(dx: number, dy: number) {
+  const ids = movers(get().selection.filter((id) => !elements().find((e) => e.id === id)?.locked))
+  if (ids.size) change((l) => l.map((e) => (ids.has(e.id) ? translate(e, dx, dy, ids) : e)), {}, 'setas')
+}

@@ -40,9 +40,9 @@ export function anchorPoint(e: BoxEl, u: number, v: number): Pt {
 
 const SIDE_UV: Record<Dir, [number, number]> = { n: [0.5, 0], s: [0.5, 1], e: [1, 0.5], w: [0, 0.5] }
 
-/** Ponto de saída num dos lados, encostado no contorno real da forma. */
-export function sidePoint(e: BoxEl, dir: Dir): Pt {
-  const c = center(e), r = boxBounds(e), v = VEC[dir]
+/** Ponto de saída num dos lados, encostado no contorno real da forma. `slide` corre ao longo do lado. */
+export function sidePoint(e: BoxEl, dir: Dir, slide = 0): Pt {
+  const r = boxBounds(e), v = VEC[dir], m = center(e), c = v.x ? { x: m.x, y: m.y + slide } : { x: m.x + slide, y: m.y }
   const far = { x: c.x + v.x * (r.w + 10), y: c.y + v.y * (r.h + 10) }
   return exitPoint(c, far, outlineOf(e)) ?? anchorPoint(e, ...SIDE_UV[dir])
 }
@@ -96,12 +96,23 @@ function pull(p: Pt, toward: Pt, by: number): Pt {
   return { x: p.x + ((toward.x - p.x) / d) * by, y: p.y + ((toward.y - p.y) / d) * by }
 }
 
+/** Lugar de cada ponta quando várias setas dividem o mesmo lado de uma forma. */
+interface Port { sa: Dir; sb: Dir; oa: number; ob: number; bias: number; na: number; nb: number }
+const PORT_GAP = 26
+const LANE = 12
+
+function sidesOf(l: LinkEl, ra: Rect, rb: Rect): [Dir, Dir] {
+  const first = l.via[0], last = l.via[l.via.length - 1]
+  return [pickSides(ra, first ? { ...first, w: 0, h: 0 } : rb)[0], pickSides(rb, last ? { ...last, w: 0, h: 0 } : ra)[0]]
+}
+
 const linkCache = new WeakMap<LinkEl, { key: string; geo: LinkGeo }>()
 const sceneCache = new WeakMap<readonly El[], Scene>()
 
 export class Scene {
   readonly map = new Map<string, El>()
   private geos = new Map<string, LinkGeo>()
+  private ports: Map<string, Port> | null = null
 
   private constructor(readonly elements: readonly El[]) {
     for (const e of elements) this.map.set(e.id, e)
@@ -118,15 +129,55 @@ export class Scene {
     return isBox(e) ? e : undefined
   }
 
+  private portOf(l: LinkEl): Port {
+    if (!this.ports) this.ports = this.placePorts()
+    return this.ports.get(l.id)!
+  }
+
+  private placePorts(): Map<string, Port> {
+    const out = new Map<string, Port>()
+    const sides = new Map<string, { l: LinkEl; end: 'a' | 'b'; to: number; box: BoxEl; dir: Dir }[]>()
+    for (const l of this.elements) {
+      if (l.type !== 'link') continue
+      const A = this.box(l.a.id), B = this.box(l.b.id)
+      const ra = A ? boxBounds(A) : { ...l.a, w: 0, h: 0 }, rb = B ? boxBounds(B) : { ...l.b, w: 0, h: 0 }
+      const [sa, sb] = sidesOf(l, ra, rb)
+      out.set(l.id, { sa, sb, oa: 0, ob: 0, bias: 0, na: 1, nb: 1 })
+      if (l.route !== 'ortho') continue
+      const add = (end: 'a' | 'b', box: BoxEl | undefined, dir: Dir, other: Rect) => {
+        if (!box || l[end].u !== undefined) return
+        const key = box.id + dir, to = VEC[dir].x ? center(other).y : center(other).x
+        const list = sides.get(key)
+        if (list) list.push({ l, end, to, box, dir })
+        else sides.set(key, [{ l, end, to, box, dir }])
+      }
+      add('a', A, sa, rb)
+      add('b', B, sb, ra)
+    }
+    for (const list of sides.values()) {
+      const n = list.length, { box, dir } = list[0], r = boxBounds(box), size = VEC[dir].x ? r.h : r.w, mid = VEC[dir].x ? center(r).y : center(r).x
+      if (n < 2) continue
+      list.sort((p, q) => p.to - q.to)
+      const gap = Math.min(PORT_GAP, (size * 0.66) / (n - 1))
+      list.forEach((p, i) => {
+        const port = out.get(p.l.id)!, k = i - (n - 1) / 2, before = p.to < mid
+        // Curvas aninhadas: quem vai mais longe vira primeiro na saída e por último na chegada.
+        if (p.end === 'a') { port.oa = k * gap; port.na = n; port.bias += (before ? k : -k) * LANE } else { port.ob = k * gap; port.nb = n; port.bias += (before ? -k : k) * LANE }
+      })
+    }
+    return out
+  }
+
   link(l: LinkEl): LinkGeo {
     const hit = this.geos.get(l.id)
     if (hit) return hit
     const A = this.box(l.a.id), B = this.box(l.b.id)
     const blocks = l.route === 'ortho' ? this.obstacles(l, A, B) : []
     const sig = (r: Rect & { angle?: number }) => `${r.x},${r.y},${r.w},${r.h},${r.angle ?? 0}`
-    const key = [A, B, ...blocks].map((e) => (e ? sig(e) + ('kind' in e ? e.kind : '') : '-')).join('|')
+    const port = this.portOf(l)
+    const key = `${port.oa},${port.ob},${port.bias},${port.na},${port.nb}|` + [A, B, ...blocks].map((e) => (e ? sig(e) + ('kind' in e ? e.kind : '') : '-')).join('|')
     const old = linkCache.get(l)
-    const geo = old?.key === key ? old.geo : computeLink(l, A, B, blocks)
+    const geo = old?.key === key ? old.geo : computeLink(l, A, B, blocks, port)
     linkCache.set(l, { key, geo })
     this.geos.set(l.id, geo)
     return geo
@@ -207,33 +258,32 @@ export class Scene {
   }
 }
 
-function endInfo(end: End, el: BoxEl | undefined, side: Dir): { p: Pt; dir: Dir | null } {
+function endInfo(end: End, el: BoxEl | undefined, side: Dir, slide: number): { p: Pt; dir: Dir | null } {
   if (!el) return { p: { x: end.x, y: end.y }, dir: null }
   if (end.u !== undefined && end.v !== undefined) return { p: anchorPoint(el, end.u, end.v), dir: sideOf(el, end.u, end.v) }
-  return { p: sidePoint(el, side), dir: side }
+  return { p: sidePoint(el, side, slide), dir: side }
 }
 
-function computeLink(l: LinkEl, A: BoxEl | undefined, B: BoxEl | undefined, blocks: Rect[]): LinkGeo {
+function computeLink(l: LinkEl, A: BoxEl | undefined, B: BoxEl | undefined, blocks: Rect[], port: Port): LinkGeo {
   const ra = A ? boxBounds(A) : { ...l.a, w: 0, h: 0 }, rb = B ? boxBounds(B) : { ...l.b, w: 0, h: 0 }
-  const toA = l.via[0] ? { ...l.via[0], w: 0, h: 0 } : rb, last = l.via[l.via.length - 1]
-  const toB = last ? { ...last, w: 0, h: 0 } : ra
-  const ea = endInfo(l.a, A, pickSides(ra, toA)[0]), eb = endInfo(l.b, B, pickSides(rb, toB)[0])
+  const last = l.via[l.via.length - 1]
+  let ea = endInfo(l.a, A, port.sa, port.oa)
+  const eb = endInfo(l.b, B, port.sb, port.ob)
   const tA = trimFor(l.headA, l.width), tB = trimFor(l.headB, l.width)
   let line: Pt[], d: string, a: Pt, b: Pt
 
   if (l.route === 'ortho') {
+    if (!l.via.length && A && ea.dir && eb.dir && l.a.u === undefined && l.b.u === undefined) {
+      // Quase alinhados: uma reta fica melhor que um degrau pequeno.
+      const flat = !!VEC[ea.dir].x, off = flat ? eb.p.y - ea.p.y : eb.p.x - ea.p.x, size = flat ? ra.h : ra.w
+      if (VEC[ea.dir].x === -VEC[eb.dir].x && off && Math.abs(off) <= (port.na > 1 ? 13 : size * 0.3) && Math.abs(port.oa + off) < size * 0.4) ea = endInfo(l.a, A, port.sa, port.oa + off)
+    }
     a = ea.dir ? shift(ea.p, ea.dir, GAP) : ea.p
     b = eb.dir ? shift(eb.p, eb.dir, GAP) : eb.p
-    if (!l.via.length && ea.dir && eb.dir && l.a.u === undefined && l.b.u === undefined) {
-      // Quase alinhados: uma reta fica melhor que um degrau minúsculo.
-      const flat = ea.dir === 'e' || ea.dir === 'w'
-      if (flat && a.y !== b.y && Math.abs(a.y - b.y) < 14) a = b.y > ra.y + 6 && b.y < ra.y + ra.h - 6 ? { ...a, y: b.y } : a
-      if (!flat && a.x !== b.x && Math.abs(a.x - b.x) < 14) a = b.x > ra.x + 6 && b.x < ra.x + ra.w - 6 ? { ...a, x: b.x } : a
-    }
     const stops = [a, ...l.via, b]
     line = []
     for (let i = 1; i < stops.length; i++) {
-      line.push(...routeOrtho(stops[i - 1], i === 1 ? ea.dir : null, stops[i], i === stops.length - 1 ? eb.dir : null, blocks))
+      line.push(...routeOrtho(stops[i - 1], i === 1 ? ea.dir : null, stops[i], i === stops.length - 1 ? eb.dir : null, blocks, port.bias))
     }
     const all = simplifyKeep(line)
     line = all
@@ -280,13 +330,26 @@ function computeLink(l: LinkEl, A: BoxEl | undefined, B: BoxEl | undefined, bloc
 
   const back = (list: Pt[]) => list.find((p) => dist(p, list[0]) > 3) ?? list[list.length - 1]
   const pa = back(line), pb = back([...line].reverse())
-  const mid = midpoint(line)
+  const mid = l.route === 'ortho' && !l.via.length ? labelSpot(l, line, port) : midpoint(line)
   let label: Rect | null = null
   if (l.text) {
     const t = layoutText(l.text, l.font, l.fontSize, LABEL_WIDTH)
     label = { x: mid.x - t.width / 2 - 6, y: mid.y - t.height / 2 - 2, w: t.width + 12, h: t.height + 4 }
   }
   return { d, line, a, b, angA: Math.atan2(a.y - pa.y, a.x - pa.x), angB: Math.atan2(b.y - pb.y, b.x - pb.x), mid, label }
+}
+
+/** Centro do trecho mais livre para o rótulo: longe do tronco que a seta divide com as vizinhas. */
+function labelSpot(l: LinkEl, line: Pt[], port: Port): Pt {
+  const t = layoutText(l.text || ' ', l.font, l.fontSize, LABEL_WIDTH)
+  const segs = line.slice(1).map((b, i) => {
+    const a = line[i], flat = Math.abs(a.y - b.y) < 0.5
+    return { a, b, room: dist(a, b) - (flat ? t.width + 30 : t.height + 26), len: dist(a, b) }
+  })
+  const fits = segs.filter((s) => s.room >= 0)
+  const pick = !fits.length ? segs.reduce((x, y) => (y.len > x.len ? y : x))
+    : port.na > port.nb ? fits[fits.length - 1] : port.nb > port.na ? fits[0] : fits.reduce((x, y) => (y.len > x.len ? y : x))
+  return { x: (pick.a.x + pick.b.x) / 2, y: (pick.a.y + pick.b.y) / 2 }
 }
 
 function simplifyKeep(pts: Pt[]): Pt[] {

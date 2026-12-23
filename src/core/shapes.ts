@@ -118,7 +118,7 @@ export function shapeGeo(kind: ShapeKind, w: number, h: number): ShapeGeo {
     case 'star': {
       const o = Array.from({ length: 10 }, (_, i) => {
         const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 0.42 : 1
-        return P(w / 2 + (Math.cos(a) * r * w) / 1.902, h * 0.5527 + (Math.sin(a) * r * h) / 1.809)
+        return P(w / 2 + (Math.cos(a) * r * w) / 1.9022, h * 0.55279 + (Math.sin(a) * r * h) / 1.80902)
       })
       return { main: poly(o), outline: o, text: pad(w * 0.28, h * 0.36, w * 0.44, h * 0.36) }
     }
@@ -202,8 +202,8 @@ export function shapeGeo(kind: ShapeKind, w: number, h: number): ShapeGeo {
     case 'stack': {
       const s = Math.min(9, w * 0.08, h * 0.12)
       return {
-        main: poly([P(0, 2 * s), P(w - 2 * s, 2 * s), P(w - 2 * s, h), P(0, h)]),
-        details: `M${n(s)} ${n(2 * s)}L${n(s)} ${n(s)}L${n(w - s)} ${n(s)}L${n(w - s)} ${n(h - s)}L${n(w - 2 * s)} ${n(h - s)}M${n(2 * s)} ${n(s)}L${n(2 * s)} 0L${n(w)} 0L${n(w)} ${n(h - 2 * s)}L${n(w - s)} ${n(h - 2 * s)}`,
+        main: poly([P(0, 2 * s), P(s, 2 * s), P(s, s), P(2 * s, s), P(2 * s, 0), P(w, 0), P(w, h - 2 * s), P(w - s, h - 2 * s), P(w - s, h - s), P(w - 2 * s, h - s), P(w - 2 * s, h), P(0, h)]),
+        details: `M${n(s)} ${n(2 * s)}L${n(w - 2 * s)} ${n(2 * s)}L${n(w - 2 * s)} ${n(h - s)}M${n(2 * s)} ${n(s)}L${n(w - s)} ${n(s)}L${n(w - s)} ${n(h - 2 * s)}`,
         outline: box(w, h), text: pad(10, 2 * s + 6, w - 2 * s - 20, h - 2 * s - 12),
       }
     }

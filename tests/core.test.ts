@@ -120,3 +120,23 @@ describe('diagrama por texto', () => {
     }
   })
 })
+
+describe('setas no mesmo lado', () => {
+  const hub = makeShape('rounded', 0, 200), out = [0, 200, 400].map((y) => makeShape('rounded', 500, y))
+  const links = out.map((b) => makeLink({ x: 0, y: 0, id: hub.id }, { x: 0, y: 0, id: b.id }, { text: 'rótulo' }))
+  const scene = Scene.of([hub, ...out, ...links]), geos = links.map((l) => scene.link(l))
+  it('saem de pontos diferentes, na ordem dos destinos', () => {
+    expect(geos[0].a.y).toBeLessThan(geos[1].a.y)
+    expect(geos[1].a.y).toBeLessThan(geos[2].a.y)
+  })
+  it('não sobrepõem os rótulos', () => {
+    geos.forEach((g, i) => geos.slice(i + 1).forEach((h) => expect(intersects(g.label!, h.label!)).toBe(false)))
+  })
+  it('nos modelos, rótulos não se sobrepõem', () => {
+    for (const t of TEMPLATES.slice(0, 2)) {
+      const els = t.make(), s = Scene.of(els), ls = els.filter((e): e is LinkEl => e.type === 'link' && !!e.text).map((l) => ({ t: l.text, r: s.link(l).label! }))
+      const bad = ls.flatMap((a, i) => ls.slice(i + 1).filter((b) => intersects(a.r, b.r)).map((b) => `${a.t} x ${b.t}`))
+      expect(bad).toEqual([])
+    }
+  })
+})

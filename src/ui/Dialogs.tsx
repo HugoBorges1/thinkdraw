@@ -1,0 +1,155 @@
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { X } from 'lucide-react'
+import { ACTIONS, canRun } from '../actions'
+import { build, EXAMPLE, parse } from '../core/dsl'
+import { center } from '../core/geometry'
+import { translate } from '../core/model'
+import { toSvg, visualBounds } from '../core/svg'
+import type { Finish } from '../core/types'
+import { exportDrawing, type ExportOptions } from '../files'
+import { elementsOf, fitView, get, insert, set, useApp, viewCenter } from '../state/store'
+import { keyLabel } from './parts'
+
+const close = () => set({ dialog: null })
+
+function Dialog({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => { ref.current!.showModal() }, [])
+  return (
+    <dialog ref={ref} className={className} aria-label={title} onCancel={(e) => { e.preventDefault(); close() }} onPointerDown={(e) => { if (e.target === ref.current) close() }} onKeyDown={(e) => e.stopPropagation()}>
+      <div className="dialog-body">{children}</div>
+    </dialog>
+  )
+}
+const Head = ({ title }: { title: string }) => <header><h1>{title}</h1><button type="button" className="icon-btn" aria-label="Fechar" onClick={close}><X size={18} /></button></header>
+
+export function Dialogs() {
+  const d = useApp((s) => s.dialog)
+  if (d === 'comandos') return <Palette />
+  if (d === 'texto') return <FromText />
+  if (d === 'exportar') return <Export />
+  if (d === 'atalhos') return <Shortcuts />
+  return null
+}
+
+const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+function Palette() {
+  const [q, setQ] = useState(''), [at, setAt] = useState(0), list = useRef<HTMLUListElement>(null)
+  const items = useMemo(() => {
+    const words = plain(q).split(/\s+/).filter(Boolean), ok = (s: string) => words.every((w) => plain(s).includes(w))
+    const cmds = ACTIONS.filter((a) => !a.hidden && canRun(a) && ok(`${a.nome} ${a.grupo}`)).map((a) => ({ id: a.id, nome: a.nome, info: a.grupo, keys: a.keys?.[0], run: a.run }))
+    if (!words.length) return cmds
+    const s = get(), texts = s.pages.flatMap((p) => p.elements.filter((e) => 'text' in e && e.text && ok(e.text)).slice(0, 30).map((e) => ({
+      id: e.id, nome: 'text' in e ? e.text.replace(/\s+/g, ' ').slice(0, 80) : '', info: `Texto em ${p.name}`, keys: undefined as string | undefined,
+      run: () => { set({ page: p.id, selection: [e.id], tool: 'select' }); fitView([e], 1.2) },
+    })))
+    return [...cmds, ...texts]
+  }, [q])
+  const go = (i: number) => { const it = items[i]; if (it) { close(); it.run() } }
+  useEffect(() => { list.current?.children[at]?.scrollIntoView({ block: 'nearest' }) }, [at])
+  return (
+    <Dialog title="Buscar" className="palette">
+      <input autoFocus role="combobox" aria-expanded aria-controls="resultados" aria-activedescendant={items[at] && `r-${items[at].id}`} placeholder="Busque um comando, uma forma ou um texto do desenho" value={q}
+        onChange={(e) => { setQ(e.target.value); setAt(0) }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') { e.preventDefault(); setAt((i) => Math.min(items.length - 1, i + 1)) }
+          if (e.key === 'ArrowUp') { e.preventDefault(); setAt((i) => Math.max(0, i - 1)) }
+          if (e.key === 'Enter') { e.preventDefault(); go(at) }
+        }} />
+      <ul id="resultados" role="listbox" ref={list}>
+        {items.map((it, i) => (
+          <li key={it.id} id={`r-${it.id}`} role="option" aria-selected={i === at} onPointerMove={() => setAt(i)} onClick={() => go(i)}>
+            <span>{it.nome}</span><small>{it.info}</small>{it.keys && <kbd>{keyLabel(it.keys)}</kbd>}
+          </li>
+        ))}
+        {!items.length && <li className="empty">Nada encontrado para “{q}”.</li>}
+      </ul>
+    </Dialog>
+  )
+}
+
+function FromText() {
+  const theme = useApp((s) => s.theme), [text, setText] = useState(() => localStorage.getItem('prancheta.texto') ?? EXAMPLE), [finish, setFinish] = useState<Finish>(get().style.finish)
+  const slow = useDeferredValue(text)
+  const { els, errors } = useMemo(() => {
+    const p = parse(slow)
+    return { errors: p.errors, els: build(p, { finish, font: finish === 'tecnico' ? 'texto' : 'mao', width: finish === 'tecnico' ? 1.5 : 2, fontSize: 18 }) }
+  }, [slow, finish])
+  const svg = useMemo(() => (els.length ? `data:image/svg+xml;utf8,${encodeURIComponent(toSvg(els, { theme, background: false }).svg)}` : null), [els, theme])
+  const add = () => {
+    localStorage.setItem('prancheta.texto', text)
+    const c = center(visualBounds(els)), v = viewCenter(), ids = new Set(els.map((e) => e.id)), empty = !elementsOf(get()).length
+    insert(els.map((e) => translate(e, Math.round(v.x - c.x), Math.round(v.y - c.y), ids)))
+    close()
+    if (empty) { set({ selection: [] }); fitView() }
+  }
+  return (
+    <Dialog title="Diagrama por texto" className="from-text">
+      <Head title="Diagrama por texto" />
+      <div className="split">
+        <div className="write">
+          <textarea autoFocus spellCheck={false} aria-label="Descrição do diagrama" value={text} onChange={(e) => setText(e.target.value)} />
+          <p className="hint">Uma ligação por linha: <code>Origem -&gt; Destino: rótulo</code>. Use <code>--&gt;</code> para tracejado e <code>(banco)</code>, <code>(fila)</code>, <code>(pessoa)</code>, <code>(api)</code> ou <code>(decisão)</code> para a forma. Fluxogramas Mermaid também funcionam.</p>
+        </div>
+        <div className="preview">{svg ? <img src={svg} alt="Prévia do diagrama" /> : <p>Escreva a primeira ligação para ver o diagrama.</p>}</div>
+      </div>
+      <footer>
+        <p className="problem" role="status">{errors[0] && `Linha ${errors[0].line}: ${errors[0].message}`}</p>
+        <div className="choice" role="group" aria-label="Acabamento">{(['rascunho', 'caneta', 'tecnico'] as const).map((f) => <button key={f} type="button" aria-pressed={f === finish} onClick={() => setFinish(f)}>{{ rascunho: 'Rascunho', caneta: 'Caneta', tecnico: 'Técnico' }[f]}</button>)}</div>
+        <button type="button" className="primary" disabled={!els.length} onClick={add}>Inserir no desenho</button>
+      </footer>
+    </Dialog>
+  )
+}
+
+function Export() {
+  const theme = useApp((s) => s.theme), hasSel = useApp((s) => s.selection.length > 0), all = useApp(elementsOf), selection = useApp((s) => s.selection)
+  const [o, setO] = useState<ExportOptions>({ format: 'png', scale: 2, background: true, theme, onlySelection: hasSel }), [busy, setBusy] = useState(false)
+  const up = (p: Partial<ExportOptions>) => setO((x) => ({ ...x, ...p }))
+  const out = useMemo(() => {
+    const ids = new Set(selection), list = o.onlySelection ? all.filter((e) => ids.has(e.id)) : all
+    return list.length ? toSvg(list, { theme: o.theme, background: o.background }) : null
+  }, [all, selection, o])
+  const run = async () => { setBusy(true); if (await exportDrawing(o)) close(); setBusy(false) }
+  const pick = <T,>(label: string, value: T, opts: [T, string][], on: (v: T) => void) => (
+    <div className="field"><span>{label}</span><div className="choice" role="group" aria-label={label}>{opts.map(([v, n]) => <button key={n} type="button" aria-pressed={v === value} onClick={() => on(v)}>{n}</button>)}</div></div>
+  )
+  return (
+    <Dialog title="Exportar" className="export">
+      <Head title="Exportar" />
+      <div className="split">
+        <div className={`preview ${o.background ? '' : 'checker'}`}>{out ? <img src={`data:image/svg+xml;utf8,${encodeURIComponent(out.svg)}`} alt="Prévia da exportação" /> : <p>A página está vazia. Desenhe algo antes de exportar.</p>}</div>
+        <div className="fields">
+          {pick<ExportOptions['format']>('Formato', o.format, [['png', 'PNG'], ['svg', 'SVG'], ['pdf', 'PDF']], (format) => up({ format }))}
+          {o.format === 'png' && pick('Resolução', o.scale, [[1, '1x'], [2, '2x'], [4, '4x']], (scale) => up({ scale }))}
+          {pick('Conteúdo', o.onlySelection, [[false, 'Página'], ...(hasSel ? [[true, 'Seleção'] as [boolean, string]] : [])], (onlySelection) => up({ onlySelection }))}
+          {pick<ExportOptions['theme']>('Tema', o.theme, [['papel', 'Papel'], ['planta', 'Planta azul']], (t) => up({ theme: t }))}
+          {pick('Fundo', o.background, [[true, 'Com fundo'], [false, 'Transparente']], (background) => up({ background }))}
+          {out && <p className="hint">{o.format === 'png' ? `${out.w * o.scale} × ${out.h * o.scale} pixels` : 'Vetorial: amplia sem perder qualidade.'}</p>}
+          <button type="button" className="primary" disabled={!out || busy} onClick={() => void run()}>Exportar {o.format.toUpperCase()}</button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+const GESTURES: [string, string][] = [
+  ['Arrastar com Espaço ou botão do meio', 'Move a tela'], ['Ctrl + rolagem', 'Aproxima e afasta'], ['Duplo clique no vazio', 'Escreve um texto'], ['Duplo clique numa forma', 'Edita o texto dela'],
+  ['Clicar na bolinha ao lado da forma', 'Cria outra forma já ligada'], ['Arrastar a bolinha', 'Puxa um conector'], ['Alt ao arrastar', 'Deixa uma cópia no lugar'], ['Shift ao desenhar', 'Mantém a proporção'], ['Ctrl ao arrastar', 'Ignora o encaixe'],
+]
+function Shortcuts() {
+  const groups = [...new Set(ACTIONS.map((a) => a.grupo))]
+  return (
+    <Dialog title="Atalhos do teclado" className="shortcuts">
+      <Head title="Atalhos do teclado" />
+      <div className="columns">
+        <section><h2>Mouse</h2><dl>{GESTURES.map(([k, v]) => <div key={k}><dt>{v}</dt><dd>{k}</dd></div>)}</dl></section>
+        {groups.map((g) => {
+          const list = ACTIONS.filter((a) => a.grupo === g && a.keys)
+          return list.length ? <section key={g}><h2>{g}</h2><dl>{list.map((a) => <div key={a.id}><dt>{a.nome}</dt><dd><kbd>{keyLabel(a.keys![0])}</kbd></dd></div>)}</dl></section> : null
+        })}
+      </div>
+    </Dialog>
+  )
+}

@@ -1,0 +1,49 @@
+appId: io.github.hugoborges1.prancheta
+productName: Prancheta
+copyright: Copyright (c) 2026 Hugo Borges
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/electron/**
+  - dist/web/**
+  - package.json
+extraFiles:
+  - from: LICENSE
+    to: LICENCA.txt
+  - from: dist/LICENCAS-DE-TERCEIROS.txt
+    to: LICENCAS-DE-TERCEIROS.txt
+asar: true
+electronLanguages: [pt-BR, en-US]
+# Fecha portas de execução de código que o app não usa.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  enableCookieEncryption: true
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+fileAssociations:
+  - ext: prancheta
+    name: Desenho da Prancheta
+    description: Desenho da Prancheta
+    icon: build/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Prancheta
+  language: "1046"
+  installerLanguages: [pt_BR]
+  artifactName: Prancheta-Instalador-${version}.${ext}
+portable:
+  artifactName: Prancheta-Portatil-${version}.${ext}

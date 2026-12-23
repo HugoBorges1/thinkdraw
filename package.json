@@ -17,22 +17,15 @@
     "test": "vitest run",
     "e2e": "npm run build && node scripts/e2e.mjs",
     "icon": "electron scripts/make-icon.cjs",
-    "dist": "npm run build && electron-builder --win --x64 --publish never"
+    "dist": "npm run build && node scripts/licenses.mjs && electron-builder --win --x64 --publish never",
+    "check:dist": "node scripts/check-packaged.mjs"
   },
-  "dependencies": {
+  "devDependencies": {
     "@dagrejs/dagre": "^3.1.5",
     "@fontsource/architects-daughter": "^5.3.1",
     "@fontsource/barlow": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/patrick-hand": "^5.3.1",
-    "lucide-react": "^1.96.0",
-    "perfect-freehand": "^1.2.3",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "roughjs": "^4.6.6",
-    "zustand": "^5.1.1"
-  },
-  "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -40,9 +33,32 @@
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "lucide-react": "^1.96.0",
+    "perfect-freehand": "^1.2.3",
     "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "roughjs": "^4.6.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
-    "vitest": "^5.1.2"
-  }
+    "vitest": "^5.1.2",
+    "zustand": "^5.1.1"
+  },
+  "bundled": [
+    "@dagrejs/dagre",
+    "@fontsource/architects-daughter",
+    "@fontsource/barlow",
+    "@fontsource/jetbrains-mono",
+    "@fontsource/patrick-hand",
+    "lucide-react",
+    "perfect-freehand",
+    "react",
+    "react-dom",
+    "roughjs",
+    "zustand"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "homepage": "https://github.com/HugoBorges1/prancheta"
 }

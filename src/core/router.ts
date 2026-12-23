@@ -30,8 +30,9 @@ export function simplify(pts: Pt[]): Pt[] {
 /**
  * Caminho em ângulos retos entre dois pontos, desviando de obstáculos.
  * A* sobre uma grade esparsa formada pelas bordas dos obstáculos; cada curva tem custo.
+ * `bias` adianta ou atrasa a curva do meio, para setas vizinhas não andarem uma sobre a outra.
  */
-export function routeOrtho(a: Pt, da: Dir | null, b: Pt, db: Dir | null, blocks: Rect[]): Pt[] {
+export function routeOrtho(a: Pt, da: Dir | null, b: Pt, db: Dir | null, blocks: Rect[], bias = 0): Pt[] {
   const s = da ? { x: a.x + VEC[da].x * STUB, y: a.y + VEC[da].y * STUB } : a
   const t = db ? { x: b.x + VEC[db].x * STUB, y: b.y + VEC[db].y * STUB } : b
   const has = (r: Rect, p: Pt) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h
@@ -39,7 +40,13 @@ export function routeOrtho(a: Pt, da: Dir | null, b: Pt, db: Dir | null, blocks:
     .map((r) => ({ x: r.x - CLEAR, y: r.y - CLEAR, w: r.w + 2 * CLEAR, h: r.h + 2 * CLEAR }))
     .filter((r) => !has(r, s) && !has(r, t))
 
-  const xs = [s.x, t.x, (s.x + t.x) / 2], ys = [s.y, t.y, (s.y + t.y) / 2]
+  const flat = da ? da === 'e' || da === 'w' : db ? db === 'e' || db === 'w' : Math.abs(t.x - s.x) >= Math.abs(t.y - s.y)
+  const middle = (p: number, q: number) => {
+    const m = (p + q) / 2 + bias * (Math.sign(q - p) || 1)
+    return Math.min(Math.max(p, q), Math.max(Math.min(p, q), m))
+  }
+  const mx = middle(s.x, t.x), my = middle(s.y, t.y)
+  const xs = [s.x, t.x, mx], ys = [s.y, t.y, my]
   for (const r of obs) { xs.push(r.x, r.x + r.w); ys.push(r.y, r.y + r.h) }
   const X = uniq(xs), Y = uniq(ys), W = X.length
   const near = (list: number[], v: number) => list.reduce((bi, x, i) => (Math.abs(x - v) < Math.abs(list[bi] - v) ? i : bi), 0)
@@ -93,7 +100,7 @@ export function routeOrtho(a: Pt, da: Dir | null, b: Pt, db: Dir | null, blocks:
       const p = { x: X[cx], y: Y[cy] }, q = { x: X[nx], y: Y[ny] }
       if (obs.some((r) => crosses(p, q, r))) continue
       const next = ny * W + nx
-      let c = cost[key] + Math.abs(p.x - q.x) + Math.abs(p.y - q.y) + (d === dir ? 0 : BEND)
+      let c = cost[key] + Math.abs(p.x - q.x) + Math.abs(p.y - q.y) + (d === dir ? 0 : BEND + 0.05 * (flat ? Math.abs(p.x - mx) : Math.abs(p.y - my)))
       if (next === goal && wanted >= 0 && d !== wanted) c += d === (wanted + 2) % 4 ? BEND * 4 : BEND
       const k = next * 4 + d
       if (c < cost[k]) { cost[k] = c; from[k] = key; push(c + guess(next), k) }
