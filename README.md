@@ -1,22 +1,30 @@
 # Prancheta
 
-Mesa de desenho para Windows: do rascunho à arquitetura de software. Roda no seu computador, sem conta e sem internet.
+Boards para Windows: do rascunho à arquitetura de software, conectados entre si. Roda no seu computador, sem conta. Só a busca de ícones na web usa a internet.
 
-![Arquitetura de sistema feita na Prancheta](docs/arquitetura.png)
+![Home da Prancheta no tema noite](docs/home.png)
 
 ## O que faz
 
-- **Três acabamentos.** O mesmo desenho pode ser rascunho, caneta ou técnico. Troque a qualquer momento.
-- **30 formas**, das básicas às de arquitetura: banco, fila, nuvem, servidor, função, tabela com campos e outras.
-- **Conectores que acompanham as formas**, desviam do que está no caminho e aceitam rótulos.
-- **Conexão rápida.** Selecione uma forma e clique na bolinha ao lado para criar a próxima já ligada.
-- **Diagrama por texto** (`Ctrl+M`). Escreva `Site -> API (api): HTTPS` e receba o desenho pronto. Também lê fluxogramas Mermaid (nós, setas, rótulos e subgraphs).
-- **Organização automática** (`Ctrl+Shift+L`), alinhamento, distribuição, grupos, camadas e bloqueio.
-- **Páginas**, busca de comandos e textos (`Ctrl+K`), desfazer e recuperação do que não foi salvo.
-- **Exporta PNG, SVG e PDF**, com fundo transparente em PNG e SVG.
-- **Dois temas:** papel e [planta azul](docs/planta.png).
+**Boards**
+- **Home** com miniaturas, coleções, favoritos e busca por nome ou por texto dentro dos desenhos.
+- **Conexões.** Coloque um portal (`Shift+B`) e veja um board dentro do outro, ligue qualquer forma a um board (`Shift+L`) ou conecte dois boards arrastando no **Mapa**.
+- **Salvamento automático** em `Documentos\Prancheta`. Cada board é um arquivo `.prancheta`, e cada coleção é uma pasta. Dá para mudar o lugar na home.
 
-`F1` mostra todos os atalhos.
+**Ícones**
+- **Biblioteca pessoal** (`I`): importe SVG, PNG, JPG ou WebP, ou guarde um pedaço do seu desenho para usar de novo.
+- **Busca na web** pelo catálogo aberto [Iconify](https://iconify.design). Um clique guarda o ícone na sua biblioteca, com autor e licença.
+- Ícones de uma cor só aceitam a cor do traço. "Copiar créditos dos ícones" monta a lista de autores.
+
+**Desenho**
+- **Três acabamentos:** o mesmo desenho pode ser rascunho, caneta ou técnico.
+- **30 formas**, conectores que desviam do que está no caminho, páginas, grupos e alinhamento.
+- **Diagrama por texto** (`Ctrl+M`): escreva `Site -> API (api): HTTPS`. Também lê fluxogramas Mermaid.
+- **Exporta** PNG, SVG e PDF.
+
+![Arquitetura de sistema feita na Prancheta](docs/arquitetura.png)
+
+`F1` mostra todos os atalhos. `Shift+D` alterna entre os temas pérola e noite.
 
 ## Instalar
 
@@ -35,20 +43,22 @@ Requer Node.js 22 ou mais novo.
 | --- | --- |
 | `npm install` | Baixa as dependências |
 | `npm start` | Compila e abre o app |
-| `npm test` | Testes do motor de desenho |
-| `npm run e2e` | Testes no app real, com mouse e teclado |
+| `npm test` | Testes do motor, dos arquivos e da busca de ícones |
+| `npm run e2e` | Testes no app real, com mouse e teclado (usa a internet para a busca de ícones) |
 | `npm run dist` | Gera o instalador e a versão portátil |
 | `npm run check:dist` | Confere o executável gerado |
 
 ### Como o código se divide
 
-- `src/core`: motor sem interface. Cada elemento vira uma lista de instruções (`display.ts`), que a tela (`paint.ts`) e o SVG (`svg.ts`) interpretam. `router.ts` traça os conectores e `dsl.ts` lê os diagramas por texto.
-- `src/state`: documento, histórico, seleção e câmera.
-- `src/ui`: quadro interativo e painéis.
-- `electron`: janela, arquivos e área de transferência. A interface roda isolada e só fala com o sistema por `electron/api.ts`.
-
-O arquivo `.prancheta` é JSON legível.
+- `src/core`: motor sem interface. Cada elemento vira uma lista de instruções (`display.ts`), que a tela (`paint.ts`) e o SVG (`svg.ts`) interpretam. `router.ts` traça os conectores, `dsl.ts` lê os diagramas por texto, `graph.ts` monta o mapa e `svgclean.ts` limpa os SVGs importados.
+- `src/state`, `src/boards.ts`, `src/icons.ts`: documento, histórico, navegação, salvamento e biblioteca.
+- `src/ui`: home, mapa, quadro e painéis.
+- `electron`: janela, pasta de boards (`library.ts`), busca de ícones (`iconify.ts`) e área de transferência. A interface roda isolada e só fala com o sistema por `electron/api.ts`.
 
 ## Licença
 
-[MIT](LICENSE). Inspirada em Excalidraw, Whimsical e draw.io, escrita do zero e sem vínculo com eles. As bibliotecas usadas têm licenças livres, reunidas em `LICENCAS-DE-TERCEIROS.txt` junto do app.
+O código é [MIT](LICENSE). Inspirada em Excalidraw, Whimsical e draw.io, escrita do zero e sem vínculo com eles.
+
+**A fonte de título é exceção.** A Bitsumishi, de Levi, é gratuita só para projetos **não comerciais** ([aviso do autor](src/assets/bitsumishi/readme.txt)). O arquivo original segue intacto; os acentos são desenhados pelo app na memória. Para uso comercial, peça autorização ao autor ou troque a fonte em `src/fonts.ts`.
+
+As demais bibliotecas e fontes têm licenças livres, reunidas em `LICENCAS-DE-TERCEIROS.txt` junto do app. Cada ícone importado da web segue a licença do próprio conjunto.

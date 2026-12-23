@@ -13,6 +13,9 @@ extraFiles:
     to: LICENCA.txt
   - from: dist/LICENCAS-DE-TERCEIROS.txt
     to: LICENCAS-DE-TERCEIROS.txt
+  # A licença da fonte pede que o arquivo original siga intacto, com o aviso junto.
+  - from: src/assets/bitsumishi
+    to: fontes/bitsumishi
 asar: true
 electronLanguages: [pt-BR, en-US]
 # Fecha portas de execução de código que o app não usa.

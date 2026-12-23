@@ -38,6 +38,8 @@ async function makeThumb(info: BoardInfo, pages: readonly Page[]) {
   showCards()
 }
 
+/** Boards cuja miniatura mostra um portal com nome ou desenho antigo. */
+const stale = new Set<string>()
 let drawing = false
 /** Boards copiados para a pasta por fora do app ainda não têm miniatura. */
 async function missingThumbs() {
@@ -45,7 +47,7 @@ async function missingThumbs() {
   drawing = true
   try {
     for (const b of get().lib?.boards ?? []) {
-      if ((made.get(b.id) ?? 0) >= b.modified) continue
+      if (!stale.delete(b.id) && (made.get(b.id) ?? 0) >= b.modified) continue
       try { await makeThumb(b, parseDoc((await bridge.boardRead(b.id)).text).pages) } catch { /* sem miniatura, o cartão mostra só o nome */ }
     }
   } finally { drawing = false }
@@ -57,6 +59,8 @@ export const connections = () => { const s = get(); return s.lib && s.doc.librar
 
 let timer = 0
 let chain: Promise<boolean> = Promise.resolve(true)
+/** Há uma cópia de recuperação feita porque a pasta recusou uma gravação. */
+let rescued = false
 async function store(force: boolean): Promise<boolean> {
   const { pages, doc } = get()
   if (!doc.library || (!force && !isDirty(get()))) return true
@@ -64,12 +68,16 @@ async function store(force: boolean): Promise<boolean> {
     const info = await bridge.boardSave({ id: doc.id, name: doc.name, folder: doc.folder, text: serialize(pages, doc.id) })
     set((s) => (s.doc.id === doc.id ? { saved: pages, doc: { ...s.doc, name: info.name, stored: true } } : {}))
     upsert(info)
+    if (rescued) { rescued = false; void bridge.draft(null).catch(() => {}) }
     void makeThumb(info, pages).catch(() => {})
     return true
   } catch (e) {
     toast(`Não foi possível salvar. ${message(e)}`, true)
     // O desenho não se perde: fica na cópia de recuperação até a pasta voltar a aceitar gravações.
+    rescued = true
     void bridge.draft({ path: null, text: serialize(pages) }).catch(() => {})
+    clearTimeout(timer)
+    timer = window.setTimeout(() => void flush(), 8000)
     return false
   }
 }
@@ -159,7 +167,9 @@ export const openBoard = (id: string) => attempt(async () => {
 })
 export const newBoard = (folder = '', list: El[] = []) => attempt(async () => {
   if (!(await leave())) return
-  transition(() => { loadPages([newPage('Página 1', list)], blankDoc({ folder })); set({ trail: [] }) })
+  // Em branco, só vira arquivo na primeira mudança; com modelo, já nasce salvo.
+  transition(() => { loadPages([newPage('Página 1', list)], blankDoc({ folder }), null, list.length > 0); set({ trail: [] }); if (list.length) fitView(undefined, undefined, false) })
+  if (list.length) await flush()
 })
 export const goHome = () => attempt(async () => {
   if (get().view === 'home' || !(await leave())) return
@@ -219,6 +229,8 @@ export const rename = (id: string, name: string) => attempt(async () => {
   if (open) await flush()
   const info = await bridge.boardRename(id, name)
   upsert(info)
+  for (const b of get().lib?.boards ?? []) if (b.links.includes(id)) stale.add(b.id)
+  void missingThumbs()
   if (get().doc.id === id) set((n) => ({ doc: { ...n.doc, name: info.name } }))
   set((n) => ({ trail: n.trail.map((t) => (t.id === id ? { ...t, name: info.name } : t)) }))
 })

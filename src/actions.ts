@@ -1,4 +1,4 @@
-import { adopt, followSelection, goHome, hasTarget, newBoard, openFile, pickLink, pickPortal, save, saveOutside, unlink } from './boards'
+import { adopt, askRename, followSelection, goHome, hasTarget, newBoard, openFile, pickLink, pickPortal, save, saveOutside, unlink } from './boards'
 import { copy, copyPng, cut, paste } from './files'
 import { copyCredits, credits, saveSelection } from './icons'
 import type { ShapeKind, Style } from './core/types'
@@ -43,6 +43,7 @@ const shapeKeys: Partial<Record<ShapeKind, string>> = { rect: 'R', rounded: 'U',
 export const ACTIONS: Action[] = [
   { id: 'inicio', nome: 'Meus boards', grupo: 'Boards', keys: ['Ctrl+H'], run: () => void goHome() },
   { id: 'novo', nome: 'Novo board', grupo: 'Boards', keys: ['Ctrl+N'], run: () => { const s = get(); void newBoard(s.view === 'home' ? (s.home.tab === 'colecao' ? s.home.folder : '') : s.doc.folder) }, home: true },
+  { id: 'renomear', nome: 'Renomear board…', grupo: 'Boards', run: () => askRename(get().doc.id, get().doc.name), when: () => get().doc.library },
   { id: 'mapa', nome: 'Mapa de conexões', grupo: 'Boards', run: () => void goHome().then(() => { if (get().view === 'home') set((s) => ({ home: { ...s.home, tab: 'mapa' } })) }), home: true },
   { id: 'portal', nome: 'Colocar portal para outro board…', grupo: 'Boards', keys: ['Shift+B'], run: pickPortal },
   { id: 'ligar', nome: 'Ligar a um board…', grupo: 'Boards', keys: ['Shift+L'], run: pickLink, when: () => selected().some((e) => e.type !== 'board') },

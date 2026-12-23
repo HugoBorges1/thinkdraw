@@ -2,7 +2,7 @@ import { Blocks, ChevronDown, ChevronLeft, Eraser, Grid3x3, Hand, Magnet, Maximi
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BoardInfo } from '../../electron/api'
 import { act, handleKey, setTheme } from '../actions'
-import { askRename, openBoard } from '../boards'
+import { openBoard } from '../boards'
 import { neighbours } from '../core/graph'
 import { SHAPES } from '../core/shapes'
 import type { ShapeKind } from '../core/types'
@@ -131,8 +131,7 @@ function Trail({ openMenu }: { openMenu: (m: MenuState) => void }) {
   const open = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect()
     openMenu({
-      x: r.left, y: r.bottom + 4, items: ['novo', 'abrir', 'salvar', 'salvar-como', ...(doc.library ? [] : ['guardar']), null, 'portal', 'mapa', null, 'diagrama', 'organizar-lr', 'organizar-tb', null, 'exportar', 'copiar-png', 'creditos', null, 'atalhos'],
-      extra: doc.library ? [{ nome: 'Renomear…', run: () => askRename(doc.id, doc.name) }] : [],
+      x: r.left, y: r.bottom + 4, items: [doc.library ? 'renomear' : 'guardar', null, 'novo', 'abrir', 'salvar', 'salvar-como', null, 'portal', 'mapa', null, 'diagrama', 'organizar-lr', 'organizar-tb', null, 'exportar', 'copiar-png', 'creditos', null, 'atalhos'],
     })
   }
   return (

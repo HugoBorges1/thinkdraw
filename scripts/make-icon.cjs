@@ -4,9 +4,11 @@ const { writeFileSync, mkdirSync } = require('node:fs')
 const { join } = require('node:path')
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke-linejoin="round" stroke-linecap="round">
-<rect width="64" height="64" rx="14" fill="#12735a"/>
-<path d="M14 14V50H50Z" fill="#fbfcfa" stroke="#fbfcfa" stroke-width="4"/><path d="M22 34V42H30Z" fill="#12735a" stroke="#12735a" stroke-width="2"/>
-<path d="M29 19C33 10 40 12 38.500 19C37 26 46 29 52 18" stroke="#ffb3c0" stroke-width="5"/></svg>`
+<defs><linearGradient id="f" x1="0" y1="0" x2="0.4" y2="1"><stop stop-color="#474c5b"/><stop offset="1" stop-color="#1c1e26"/></linearGradient>
+<linearGradient id="n" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f3e6ea"/><stop offset="0.45" stop-color="#e0e4f0"/><stop offset="1" stop-color="#d5e6e1"/></linearGradient></defs>
+<rect width="64" height="64" rx="14" fill="url(#f)"/>
+<path d="M14 14V50H50Z" fill="url(#n)" stroke="url(#n)" stroke-width="4"/><path d="M22 34V42H30Z" fill="#2b2e38" stroke="#2b2e38" stroke-width="2"/>
+<path d="M29 19C33 10 40 12 38.500 19C37 26 46 29 52 18" stroke="#a9adbb" stroke-width="5"/></svg>`
 const sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 
 app.whenReady().then(async () => {

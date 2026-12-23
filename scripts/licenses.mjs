@@ -13,6 +13,7 @@ function visit(name, from) {
   for (const d of Object.keys(p.dependencies ?? {})) visit(d, dir)
 }
 roots.forEach((r) => visit(r, '.'))
+seen.set('bitsumishi', `Bitsumishi, fonte de Levi (2001)\nUso gratuito em projetos NÃO COMERCIAIS. Não faz parte da licença MIT da Prancheta.\n\n${readFileSync('src/assets/bitsumishi/readme.txt', 'latin1').trim()}`)
 mkdirSync('dist', { recursive: true })
 writeFileSync('dist/LICENCAS-DE-TERCEIROS.txt', `A Prancheta usa as bibliotecas e fontes abaixo.\n\n${[...seen.values()].join(`\n\n${'-'.repeat(70)}\n\n`)}\n`)
 console.log(`${seen.size} licenças reunidas`)

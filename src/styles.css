@@ -22,7 +22,7 @@
   --tinta: #e6e7ec; --tinta-2: #a7abb8; --linha: rgb(230 231 236 / 0.11); --linha-forte: rgb(230 231 236 / 0.26); --leve: rgb(230 231 236 / 0.07); --leve-2: rgb(230 231 236 / 0.13);
   --cheio: linear-gradient(112deg, #ebe3e6 0%, #dfe3ee 45%, #dae7e3 100%); --sobre: #1b1d23; --foco: #d7dbe6; --erro: #e3a3b1; --opaco: #1d2027;
   --sombra: 0 1px 1px rgb(0 0 0 / 0.2), 0 14px 36px -8px rgb(0 0 0 / 0.55); --brilho: rgb(230 231 240 / 0.1); --caneta: #0c0d11;
-  --lua: radial-gradient(circle at 36% 30%, #d9dae2 0%, #a9abb9 20%, #747887 42%, #4a4955 64%, #2d323a 84%, #1f2229 100%); --bruma: 24 26 32;
+  --lua: radial-gradient(circle at 36% 30%, #d9dae2 0%, #a9abb9 20%, #747887 42%, #4a4955 64%, #2d323a 84%, #1f2229 100%); --bruma: 24 26 32; --lua-luz: 0.5;
   color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; }
@@ -213,7 +213,7 @@ output { width: 40px; text-align: right; color: var(--tinta-2); font-variant-num
 /* Início */
 .app > .home { position: relative; display: grid; grid-template-columns: 232px 1fr; min-height: 0; overflow: hidden; }
 .mist { position: absolute; inset: -44px 0 0; overflow: hidden; pointer-events: none; }
-.moon { position: absolute; right: -9vmin; top: 30vh; width: 82vmin; height: 82vmin; border-radius: 50%; background: var(--lua); opacity: 0.8; will-change: transform; animation: flutuar 52s ease-in-out infinite alternate; }
+.moon { position: absolute; right: -9vmin; top: 36vh; width: 82vmin; height: 82vmin; border-radius: 50%; background: var(--lua); opacity: var(--lua-luz, 0.8); will-change: transform; animation: flutuar 52s ease-in-out infinite alternate; }
 .moon i { position: absolute; inset: 0; border-radius: 50%; opacity: 0.55; background: conic-gradient(from 40deg, transparent, rgb(236 214 220 / 0.6), transparent 26%, rgb(206 226 222 / 0.6) 44%, transparent 60%, rgb(214 214 236 / 0.65) 78%, transparent); will-change: transform; animation: girar 160s linear infinite; }
 .fog { position: absolute; inset: 0 -20%; background: linear-gradient(180deg, transparent 40%, rgb(var(--bruma) / 0.6) 66%, rgb(var(--bruma)) 98%), radial-gradient(70% 30% at 26% 78%, rgb(var(--bruma) / 0.8), transparent); will-change: transform; animation: correr 70s ease-in-out infinite alternate; }
 @keyframes flutuar { to { transform: translate(-2.5vmin, -4vmin) } }
@@ -346,8 +346,8 @@ dialog h1 { font-size: 15px; }
 .from-text .split { grid-template-columns: 2fr 3fr; height: 480px; padding-bottom: 12px; }
 .write { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .write textarea { flex: 1; resize: none; padding: 12px; border: 1px solid var(--linha); border-radius: 11px; background: var(--campo); font: 400 13.5px/1.6 'JetBrains Mono', Consolas, monospace; user-select: text; outline-offset: 0; }
-.write textarea, .write code { font-variant-ligatures: none; }
 .write code { font: 400 12.5px 'JetBrains Mono', Consolas, monospace; color: var(--tinta); }
+.write textarea, .write code { font-variant-ligatures: none; }
 dialog footer { display: flex; align-items: center; gap: 12px; padding: 0 20px 18px; }
 dialog footer .choice button { padding: 0 12px; flex: none; }
 footer .problem { flex: 1; }
@@ -374,6 +374,7 @@ dd { color: var(--tinta-2); text-align: right; }
 ::view-transition-old(quadro), ::view-transition-new(quadro) { height: 100%; width: 100%; object-fit: cover; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.28s; }
 
+@media (max-height: 660px) { .rail { gap: 1px; padding: 2px 0 } .rail .icon-btn { width: 32px; height: 31px } .rail hr { margin: 2px 0 } }
 @media (max-width: 1020px) { .titlebar .search span, .titlebar .search kbd, .ties-box .soft span { display: none } .titlebar { grid-template-columns: minmax(0, auto) 1fr auto auto } .app > .home { grid-template-columns: 200px 1fr } .shelf .find { width: 160px } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
 @media (prefers-reduced-transparency: reduce) { :root { --vidro: var(--opaco); --vidro-forte: var(--opaco) } .panel, .menu, .popover, dialog { backdrop-filter: none } }

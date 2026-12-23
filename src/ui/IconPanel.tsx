@@ -1,4 +1,4 @@
-import { Globe, Search, Upload } from 'lucide-react'
+import { Globe, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { IconHit, IconPage, LibItem } from '../../electron/api'
 import { message } from '../boards'
@@ -51,7 +51,7 @@ function Mine({ q, toWeb, openMenu }: { q: string; toWeb: () => void; openMenu: 
       </div>
       <div className="lib-foot">
         <input ref={file} type="file" hidden multiple accept=".svg,.png,.jpg,.jpeg,.webp,.gif" onChange={(e) => { void importFiles([...(e.target.files ?? [])]); e.target.value = '' }} />
-        <button type="button" className="soft" onClick={() => file.current!.click()}><Upload size={14} />Importar</button>
+        <button type="button" className="soft" onClick={() => file.current!.click()}>Importar</button>
         <button type="button" className="soft" disabled={!some} title="Guarda os elementos selecionados para usar de novo" onClick={act['guardar-selecao'].run}>Guardar seleção</button>
       </div>
     </>

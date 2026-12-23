@@ -66,11 +66,14 @@ export async function importWeb(hit: IconHit): Promise<LibItem | undefined> {
 export const webUrl = (id: string) => `https://icon-sets.iconify.design/${id.replace(':', '/')}/`
 
 /** Põe um item da biblioteca no quadro. */
-export function place(item: LibItem, at: Pt = viewCenter()) {
+export function place(item: LibItem, drop?: Pt) {
+  const exact = !!drop
+  let at = drop ?? viewCenter()
   // O teclado volta para o quadro: Enter passa a editar o nome, e não a repetir o clique.
   ;(document.activeElement as HTMLElement | null)?.blur?.()
-  // Inserções seguidas descem em escada, em vez de se empilhar.
-  while (elements().some((e) => e.type !== 'link' && Math.hypot(e.x + e.w / 2 - at.x, e.y + e.h / 2 - at.y) < 6)) at = { x: at.x + 28, y: at.y + 28 }
+  // Inserções seguidas ficam lado a lado, em vez de se empilhar.
+  const from = at, busy = (p: Pt) => elements().some((e) => e.type !== 'link' && !(e.type === 'shape' && e.kind === 'boundary') && Math.abs(e.x + e.w / 2 - p.x) < e.w / 2 + 40 && Math.abs(e.y + e.h / 2 - p.y) < e.h / 2 + 40)
+  if (!exact) for (let i = 1; i < 40 && busy(at); i++) at = { x: from.x + (i % 6) * 112, y: from.y + Math.floor(i / 6) * 128 }
   if (item.kind === 'icon') { insert([makeIcon(item.src, at, item, { ...get().style, font: get().style.font, align: 'center', ...(item.credit ? { credit: item.credit } : {}) })]); return }
   let list: El[] = []
   try { list = parseElements(JSON.parse(item.elements ?? '[]')) } catch { /* item inválido */ }
