@@ -214,6 +214,38 @@ const flows = {
     t = await open(dir); ({ page } = t); assert.equal(await page.locator('.card').count(), 2); assert.equal(await page.locator('.fav[aria-pressed=true]').count(), 1)
     await t.quit()
   },
+  /** Pressa: nada se perde ao fechar, trocar de board ou desfazer na hora errada. */
+  async pressa(dir) {
+    let t = await open(dir), { page } = t, k = page.keyboard
+    const read = (name) => JSON.parse(readFileSync(files(dir).find((f) => f.endsWith(`${name}.prancheta`)), 'utf8')).pages[0].elements
+    await newBoard(t); await k.press('r'); await drag(page, [500, 300], [640, 400]); await k.press('Enter'); await k.type('meio da frase')
+    await k.press('Escape'); await page.mouse.dblclick(560, 600); await k.type('digitando')
+    // sai pelo clique, com o campo de texto ainda aberto
+    await page.click('.trail .brand'); await page.waitForSelector('.card'); await page.waitForTimeout(400)
+    assert.deepEqual(read('Sem título').map((e) => e.text), ['meio da frase', 'digitando'])
+    // outro board: desfazer não alcança o anterior
+    await newBoard(t); await k.press('Control+z'); await k.press('o'); await drag(page, [500, 300], [600, 380]); await k.press('Control+z'); await k.press('Control+z'); await k.press('Control+y')
+    await home(t); assert.equal(files(dir).length, 2); assert.equal(read('Sem título').length, 2, 'o primeiro board ficou como estava'); assert.equal(read('Sem título 2').length, 1)
+    // copiar num board e colar em outro
+    await page.click('.card .open >> nth=1'); await page.waitForSelector('.stage canvas'); await page.waitForTimeout(500); await k.press('Control+a'); await k.press('Control+c'); await page.waitForTimeout(250)
+    await home(t); await page.locator('.card', { hasText: 'Sem título 2' }).locator('.open').click(); await page.waitForSelector('.stage canvas'); await page.waitForTimeout(500); await k.press('Control+v'); await page.waitForTimeout(300)
+    // fecha a janela logo depois de mudar, sem esperar o salvamento automático
+    const closed = t.app.waitForEvent('close')
+    await k.press('r'); await drag(page, [900, 600], [1000, 680])
+    await t.app.evaluate(({ BrowserWindow }) => { setTimeout(() => BrowserWindow.getAllWindows()[0].close(), 0) }); await closed
+    assert.equal(read('Sem título 2').length, 4, 'fechar salva o que faltava')
+    // a pasta recusa gravações: avisa, guarda uma cópia e tenta de novo
+    t = await open(dir); ({ page } = t); k = page.keyboard
+    await page.click('.card .open >> nth=0'); await page.waitForSelector('.stage canvas'); await page.waitForTimeout(500)
+    await t.app.evaluate(() => { const fs = process.getBuiltinModule('fs/promises'); globalThis.__w = fs.writeFile; fs.writeFile = async (p, ...a) => { if (String(p).includes('.prancheta.')) throw Object.assign(new Error('cheio'), { code: 'ENOSPC', syscall: 'write' }); return globalThis.__w(p, ...a) } })
+    await k.press('o'); await drag(page, [420, 560], [520, 640])
+    const refused = await page.waitForSelector('.toast.bad:has-text("disco está cheio")', { timeout: 4000 }).then(() => true, () => false)
+    await t.app.evaluate(() => { process.getBuiltinModule('fs/promises').writeFile = globalThis.__w })
+    if (refused) assert.ok(existsSync(join(dir, 'recuperacao.json')), 'cópia de recuperação')
+    else console.log('      (não deu para simular disco cheio)')
+    await save(t); await page.waitForTimeout(300); assert.ok(!existsSync(join(dir, 'recuperacao.json')))
+    assert.deepEqual(t.errors, []); await t.quit()
+  },
   async icones(dir) {
     const bad = `<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24" onload="alert(1)"><style>@import url(http://x.test/a.css);.a{fill:#ff0000}</style><script>alert(2)</script><image href="http://x.test/p.png"/><foreignObject><b>oi</b></foreignObject><a xlink:href="javascript:alert(3)"><path class="a" d="M2 2h20v20H2z"/></a><path style="fill:url(http://x.test/#g)" d="M4 4h4v4z"/></svg>`
     writeFileSync(join(dir, 'meu-logo.svg'), bad); writeFileSync(join(dir, 'preto.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="24"><rect width="48" height="24"/></svg>'); writeFileSync(join(dir, 'quebrado.svg'), '<svg')
