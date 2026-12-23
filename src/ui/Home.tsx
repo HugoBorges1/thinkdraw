@@ -2,7 +2,7 @@ import { ArrowDownUp, ChevronDown, FolderOpen, Folder, FolderPlus, LayoutGrid, P
 import { useEffect, useMemo, useState } from 'react'
 import type { BoardInfo } from '../../electron/api'
 import { act } from '../actions'
-import { askRename, attempt, chooseRoot, createFolder, duplicateBoard, moveBoard, newBoard, openBoard, openRecent, removeFolder, renameFolder, toggleFavorite, trashBoard } from '../boards'
+import { askRename, attempt, chooseRoot, createFolder, duplicateBoard, moveBoard, newBoard, openBoard, openRecent, pickRelation, removeFolder, renameFolder, retryLibrary, toggleFavorite, trashBoard } from '../boards'
 import { bridge } from '../bridge'
 import { neighbours } from '../core/graph'
 import { set, useApp, type HomeView } from '../state/store'
@@ -27,16 +27,17 @@ export function boardMenu(b: BoardInfo, folders: string[], fav: boolean): MenuSt
     { nome: fav ? 'Tirar dos favoritos' : 'Favoritar', run: () => toggleFavorite(b.id) },
     { nome: 'Renomear…', run: () => askRename(b.id, b.name) },
     { nome: 'Duplicar', run: () => void duplicateBoard(b.id) },
+    { nome: 'Conectar a outro board…', run: () => pickRelation(b) },
     null,
     ...(b.folder ? [{ nome: 'Tirar da coleção', run: () => void moveBoard(b.id, '') }] : []),
-    ...folders.filter((f) => f !== b.folder).slice(0, 8).map((f) => ({ nome: `Mover para ${f}`, run: () => void moveBoard(b.id, f) })),
+    ...folders.filter((f) => f !== b.folder).map((f) => ({ nome: `Mover para ${f}`, run: () => void moveBoard(b.id, f) })),
     null,
     { nome: 'Mandar para a Lixeira', run: () => void trashBoard(b.id) },
   ]
 }
 
 export function Home({ openMenu }: { openMenu: (m: MenuState) => void }) {
-  const lib = useApp((s) => s.lib), home = useApp((s) => s.home)
+  const lib = useApp((s) => s.lib), libError = useApp((s) => s.libError), home = useApp((s) => s.home)
   const [outside, setOutside] = useState<{ path: string; name: string }[]>([])
   useEffect(() => { void bridge.recents().then(setOutside, () => {}) }, [])
   const boards = lib?.boards ?? [], folders = lib?.folders ?? [], meta = lib?.meta
@@ -47,7 +48,17 @@ export function Home({ openMenu }: { openMenu: (m: MenuState) => void }) {
       .filter((b) => { const t = plain(`${b.name} ${b.folder} ${b.text}`); return words.every((w) => t.includes(w)) })
       .sort((a, b) => (home.sort === 'nome' ? a.name.localeCompare(b.name, 'pt-BR', { numeric: true }) : home.sort === 'criado' ? b.created - a.created : b.modified - a.modified))
   }, [boards, home, meta])
-  if (!lib) return <div className="home"><Moon /></div>
+  if (!lib) return (
+    <div className="home"><Moon />
+      {libError && (
+        <div className="broken" role="alert">
+          <h1>Não foi possível abrir sua pasta de boards</h1>
+          <p>{libError} Se ela fica num pendrive ou na rede, conecte e tente de novo.</p>
+          <div><button type="button" className="primary" onClick={() => void retryLibrary()}>Tentar de novo</button><button type="button" className="soft" onClick={() => void chooseRoot()}>Usar outra pasta</button></div>
+        </div>
+      )}
+    </div>
+  )
 
   const title = home.tab === 'mapa' ? 'Mapa de conexões' : home.tab === 'favoritos' ? 'Favoritos' : home.tab === 'colecao' ? home.folder : 'Meus boards'
   const tab = (id: HomeView['tab'], label: string, icon: React.ReactNode, count?: number) => (

@@ -57,7 +57,7 @@ export class Board {
     on(top, 'dblclick', this.double)
     on(top, 'contextmenu', (e: MouseEvent) => { e.preventDefault(); this.context(e) })
     on(top, 'wheel', this.wheel, { passive: false })
-    on(window, 'keydown', (e: KeyboardEvent) => { if (e.code === 'Space' && !typing(e)) { e.preventDefault(); this.space = true; this.cursor() } })
+    on(window, 'keydown', (e: KeyboardEvent) => { if (e.code === 'Space' && !typing(e) && !(e.target as HTMLElement).closest?.('button, dialog, [role=menu]')) { e.preventDefault(); this.space = true; this.cursor() } })
     on(window, 'keyup', (e: KeyboardEvent) => { if (e.code === 'Space') { this.space = false; this.cursor() } })
     on(window, 'blur', () => { this.space = false })
     const ro = new ResizeObserver(() => this.resize())
@@ -256,7 +256,7 @@ export class Board {
     for (const e of list) {
       const board = targetOf(e)
       if (!board) continue
-      if (e.type === 'link') { const m = scene.link(e).mid; out.push({ board, p: { x: m.x, y: m.y - 22 / camera().z } }) } else { const r = boxBounds(e); out.push({ board, p: { x: r.x + r.w, y: r.y } }) }
+      if (e.type === 'link') { const m = scene.link(e).mid; out.push({ board, p: { x: m.x, y: m.y - 22 / camera().z } }) } else { const r = boxBounds(e); out.push({ board, p: { x: r.x + r.w - Math.min(20 / camera().z, r.w / 4), y: r.y } }) }
     }
     return out
   }
@@ -384,7 +384,8 @@ export class Board {
     // Seleção
     const picks = selected(), near = (q: Pt | null | undefined, r: number) => !!q && dist(q, p) <= r / z
     const badge = this.badges().reverse().find((b) => near(b.p, 12))
-    if (badge) { this.start(e, { k: 'badge', board: badge.board, from: sp }); return }
+    const grip = badge && !e.shiftKey ? this.handles().find((x) => near(x.p, 8) && dist(x.p, p) < dist(badge.p, p)) : null
+    if (badge && !grip) { this.start(e, { k: 'badge', board: badge.board, from: sp }); return }
     if (picks.length && !e.shiftKey) {
       if (near(this.rotateHandle(), 11) && !picks[0].locked) { beginGesture(); this.start(e, { k: 'rotate', el: picks[0] as BoxEl }); return }
       const h = this.handles().find((x) => near(x.p, 8))
@@ -480,7 +481,7 @@ export class Board {
         m.moved = true
         if (e.altKey && !m.copied) {
           m.copied = true
-          const copy = clone([...m.start.values()])
+          const copy = clone(Scene.of(elements().map((x) => m.start.get(x.id) ?? x)).extract([...m.start.values()]))
           const sel = new Set(get().selection), keys = [...m.start.keys()]
           change((l) => [...l.map((x) => m.start.get(x.id) ?? x), ...copy], { selection: copy.filter((_, i) => sel.has(keys[i])).map((x) => x.id) })
           m.start = new Map(copy.map((x) => [x.id, x]))
@@ -697,7 +698,8 @@ export class Board {
     else if (e && !m) {
       const p = toWorld(this.local(e)), z = camera().z, near = (q: Pt | null, r: number) => !!q && dist(q, p) <= r / z
       const h = this.handles().find((x) => near(x.p, 8)), picks = selected()
-      if (this.badges().some((b) => near(b.p, 12))) c = 'pointer'
+      const b = this.badges().find((x) => near(x.p, 12))
+      if (b && !(h && dist(h.p, p) < dist(b.p, p))) c = 'pointer'
       else if (near(this.rotateHandle(), 11)) c = 'grab'
       else if (h) c = CURSORS[h.h]
       else if (this.dots().some((d) => near(d.p, 12))) c = 'pointer'

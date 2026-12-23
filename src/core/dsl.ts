@@ -45,7 +45,7 @@ function parseSimple(text: string): Parsed {
   const node = (raw: string): string | null => {
     const m = raw.trim().match(/^(.*?)(?:\s*\(([^()]+)\))?$/)
     if (!m || !m[1].trim()) return null
-    let label = m[1].trim(), kind = m[2] ? KINDS[norm(m[2])] : undefined
+    let label = m[1].trim(), kind = m[2] && Object.hasOwn(KINDS, norm(m[2])) ? KINDS[norm(m[2])] : undefined
     if (m[2] && !kind) label = raw.trim()
     const key = norm(label), old = out.nodes.get(key)
     if (!old) out.nodes.set(key, { key, label, kind: kind ?? 'rounded' })

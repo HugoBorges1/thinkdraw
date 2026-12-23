@@ -10,20 +10,20 @@ import { Scene } from './core/scene'
 import type { Theme } from './core/palette'
 import { toSvg, visualBounds } from './core/svg'
 import type { El, ImageEl, Pt } from './core/types'
-import { elements, get, insert, movers, remove, toast, viewCenter } from './state/store'
+import { elements, get, insert, picked, remove, toast, viewCenter } from './state/store'
 
 // ---- Área de transferência ---------------------------------------------------
 
-function picked(): El[] {
-  const ids = movers(get().selection)
-  return elements().filter((e) => ids.has(e.id))
-}
-export const copy = () => attempt(async () => {
+/** Falso quando não havia o que copiar ou a área de transferência recusou. */
+export async function copy(): Promise<boolean> {
   const list = picked()
-  if (!list.length) return
-  await bridge.copy({ elements: JSON.stringify(list), text: list.map((e) => ('text' in e ? e.text : '')).filter(Boolean).join('\n') })
-})
-export const cut = async () => { const ids = get().selection; await copy(); remove(ids) }
+  if (!list.length) return false
+  return !!(await attempt(async () => {
+    await bridge.copy({ elements: JSON.stringify(list), text: list.map((e) => ('text' in e ? e.text : '')).filter(Boolean).join('\n') })
+    return true
+  }))
+}
+export const cut = async () => { const ids = picked().map((e) => e.id); if (await copy()) remove(ids) }
 export const copyPng = () => attempt(async () => {
   const list = get().selection.length ? picked() : elements()
   if (!list.length) return

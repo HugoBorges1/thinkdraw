@@ -204,6 +204,18 @@ export class Scene {
     return [A && ra, B && rb].filter((r): r is Rect => !!r).concat(others.slice(0, 14))
   }
 
+  /** Recorte da cena: a ponta ligada a algo que ficou de fora passa a valer pela posição em que está agora. */
+  extract(list: readonly El[]): El[] {
+    const ids = new Set(list.map((e) => e.id))
+    return list.map((e) => {
+      if (e.type !== 'link') return e
+      const loose = (p: End) => !!p.id && !ids.has(p.id)
+      if (!loose(e.a) && !loose(e.b)) return e
+      const g = this.link(e)
+      return { ...e, a: loose(e.a) ? { ...g.a } : e.a, b: loose(e.b) ? { ...g.b } : e.b }
+    })
+  }
+
   bounds(e: El): Rect {
     if (e.type !== 'link') return boxBounds(e)
     const g = this.link(e), r = rectOf(g.line)

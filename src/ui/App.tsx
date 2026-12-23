@@ -1,5 +1,5 @@
 import { Blocks, ChevronDown, ChevronLeft, Eraser, Grid3x3, Hand, Magnet, Maximize, Minus, Moon, MousePointer2, MoveUpRight, Pencil, Plus, Redo2, Search, Share, Shapes, Slash, Sun, Type, Undo2, Waypoints, Workflow } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { BoardInfo } from '../../electron/api'
 import { act, handleKey, setTheme } from '../actions'
 import { openBoard } from '../boards'
@@ -38,12 +38,29 @@ export function App() {
   return (
     <div className={`app ${view}`}>
       <TitleBar openMenu={setMenu} />
-      {view === 'home' ? <Home openMenu={setMenu} /> : <Workspace openMenu={setMenu} />}
+      <Safe key={view}>{view === 'home' ? <Home openMenu={setMenu} /> : <Workspace openMenu={setMenu} />}</Safe>
       {toast && <div className={`toast ${toast.bad ? 'bad' : ''}`} role="status" key={toast.id}>{toast.text}</div>}
       {menu && <Menu menu={menu} close={closeMenu} />}
-      <Dialogs />
+      <Safe><Dialogs /></Safe>
     </div>
   )
+}
+
+/** Um erro ao desenhar não pode deixar a janela em branco: mostra o que houve e um caminho de volta. */
+class Safe extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null }
+  static getDerivedStateFromError(error: Error) { return { error } }
+  render() {
+    if (!this.state.error) return this.props.children
+    const back = (home: boolean) => { set({ dialog: null, ask: null, pick: null, editing: null, ...(home ? { view: 'home' as const } : {}) }); this.setState({ error: null }) }
+    return (
+      <div className="broken" role="alert">
+        <h1>Algo quebrou ao desenhar esta tela</h1>
+        <p>O arquivo continua no disco como estava na última gravação. Detalhe técnico: {this.state.error.message}</p>
+        <div><button type="button" className="primary" onClick={() => back(true)}>Voltar aos boards</button><button type="button" className="soft" onClick={() => back(false)}>Tentar de novo</button></div>
+      </div>
+    )
+  }
 }
 
 function Workspace({ openMenu }: { openMenu: (m: MenuState) => void }) {
@@ -79,7 +96,7 @@ function Workspace({ openMenu }: { openMenu: (m: MenuState) => void }) {
     e.preventDefault()
     const at = point(e), kind = e.dataTransfer.getData(DRAG) as ShapeKind, icon = e.dataTransfer.getData(ICON_DRAG), web = e.dataTransfer.getData(WEB_DRAG)
     if (kind in SHAPES) board.current!.place(kind, at)
-    else if (icon) { const i = get().icons.find((x) => x.id === icon); if (i) place(i, at) } else if (web) void importWeb(JSON.parse(web)).then((i) => i && place(i, at))
+    else if (icon) { const i = get().icons?.find((x) => x.id === icon); if (i) place(i, at) } else if (web) void importWeb(JSON.parse(web)).then((i) => i && place(i, at))
     else if (e.dataTransfer.files.length) void dropFiles([...e.dataTransfer.files], at)
   }
   return (

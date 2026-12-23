@@ -24,7 +24,7 @@ export function paint(color: Color, theme: Theme): string {
   if (color.startsWith('f:')) { slot = 1; color = color.slice(2) }
   else if (color.startsWith('h:')) { slot = 2; color = color.slice(2) }
   if (color === 'papel') return PAPER[theme]
-  return TONES[color]?.[theme][slot] ?? color
+  return Object.hasOwn(TONES, color) ? TONES[color][theme][slot] : color
 }
 
 /**

@@ -1,5 +1,5 @@
 import { flushSync } from 'react-dom'
-import type { BoardInfo, LibraryMeta, OpenedFile, Relation } from '../electron/api'
+import type { BoardInfo, LibraryMeta, LibraryState, OpenedFile, Relation } from '../electron/api'
 import { bridge } from './bridge'
 import { setBoardCards } from './core/display'
 import { makeBoard, newPage, parseDoc, serialize, uid } from './core/model'
@@ -22,10 +22,16 @@ const upsert = (info: BoardInfo) => {
   set((s) => (s.lib ? { lib: { ...s.lib, boards: [...s.lib.boards.filter((b) => b.id !== info.id), info] } } : {}))
   showCards()
 }
+/** Sobe a cada favorito ou conexão feitos aqui, para uma leitura mais antiga não desfazê-los. */
+let edits = 0
 export async function refresh() {
-  const [lib, thumbs] = await Promise.all([bridge.library(), bridge.thumbs()])
+  const before = edits
+  let lib: LibraryState, thumbs: Record<string, number>
+  try { [lib, thumbs] = await Promise.all([bridge.library(), bridge.thumbs()]) } catch (e) { set({ libError: message(e) }); throw e }
+  const local = get().lib
+  if (edits !== before && local) lib = { ...lib, meta: local.meta }
   for (const [id, t] of Object.entries(thumbs)) made.set(id, Math.max(t, made.get(id) ?? 0))
-  set({ lib })
+  set({ lib, libError: null })
   showCards()
   void missingThumbs()
 }
@@ -53,6 +59,9 @@ async function missingThumbs() {
   } finally { drawing = false }
 }
 
+/** Lê a biblioteca de ícones do disco. Enquanto isso não der certo, nada é gravado por cima dela. */
+export async function loadIcons() { set({ icons: await bridge.icons() }) }
+
 export const connections = () => { const s = get(); return s.lib && s.doc.library ? s.lib.boards.find((b) => b.id === s.doc.id) : undefined }
 
 // ---- Salvar --------------------------------------------------------------------
@@ -66,7 +75,7 @@ async function store(force: boolean): Promise<boolean> {
   if (!doc.library || (!force && !isDirty(get()))) return true
   try {
     const info = await bridge.boardSave({ id: doc.id, name: doc.name, folder: doc.folder, text: serialize(pages, doc.id) })
-    set((s) => (s.doc.id === doc.id ? { saved: pages, doc: { ...s.doc, name: info.name, stored: true } } : {}))
+    set((s) => (s.doc.id === doc.id ? { saved: pages, doc: { ...s.doc, name: s.doc.name === doc.name ? info.name : s.doc.name, stored: true } } : {}))
     upsert(info)
     if (rescued) { rescued = false; void bridge.draft(null).catch(() => {}) }
     void makeThumb(info, pages).catch(() => {})
@@ -105,7 +114,7 @@ export function watchChanges() {
   })
 }
 
-const outside = (path: string | null): Current => blankDoc({ name: docName(path), library: false, stored: true })
+const outside = (path: string | null, id?: string): Current => blankDoc({ ...(id ? { id } : {}), name: docName(path), library: false, stored: true })
 export const docName = (path: string | null) => path?.split(/[\\/]/).pop()?.replace(/\.prancheta$/i, '') ?? 'Sem título'
 
 export async function saveOutside(as = false): Promise<boolean> {
@@ -132,8 +141,15 @@ export async function leave(): Promise<boolean> {
   if (s.view === 'home' || !isDirty(s)) return s.doc.library ? flush() : true
   if (s.doc.library) return flush()
   const r = await bridge.confirmDiscard(s.doc.name)
-  if (r === 'discard') { await bridge.draft(null); return true }
+  // Descartado: a troca que vem a seguir não pergunta de novo.
+  if (r === 'discard') { await bridge.draft(null); set((n) => ({ saved: n.pages })); return true }
   return r === 'save' && saveOutside()
+}
+
+/** Repete até não sobrar nada pendente: dá para editar enquanto o próximo board ainda está sendo lido. */
+async function settled(): Promise<boolean> {
+  do { if (!(await leave())) return false } while (get().view === 'board' && get().doc.library && isDirty(get()))
+  return true
 }
 
 // ---- Navegar ---------------------------------------------------------------------
@@ -142,11 +158,13 @@ export async function leave(): Promise<boolean> {
  * Troca de tela com o cartão se abrindo no quadro, e o contrário. Quem se move é uma cópia da miniatura,
  * que não recebe cliques: a tela nova já funciona por baixo desde o primeiro instante.
  */
-function transition(fn: () => void, id?: string) {
+function transition(fn: () => void, id?: string, fit = false) {
   const card = () => (id ? document.querySelector<HTMLElement>(`[data-card="${CSS.escape(id)}"]`) : null), stage = () => document.querySelector<HTMLElement>('.stage')
   const place = (el: HTMLElement | null) => { const r = el?.getBoundingClientRect(); return r && r.width ? { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: getComputedStyle(el!).borderTopLeftRadius } : null }
   const opening = !stage(), from = place(card() ?? stage()), image = card()?.querySelector('img')?.src
   flushSync(fn)
+  // Só agora o quadro existe e se sabe o tamanho dele.
+  if (fit) fitView(undefined, undefined, false)
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
   const to = place(opening ? stage() : card()), src = image ?? card()?.querySelector('img')?.src
   if (!from || !to) { document.querySelector('.app')?.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' }); return }
@@ -167,8 +185,9 @@ function transition(fn: () => void, id?: string) {
 async function enter(id: string, trail: { id: string; name: string }[]) {
   const { info, text } = await bridge.boardRead(id)
   const pages = parseDoc(text).pages
+  if (!(await settled())) return
   upsert(info)
-  transition(() => { loadPages(pages, { id, name: info.name, folder: info.folder, library: true, stored: true }); set({ trail }); fitView(undefined, undefined, false) }, id)
+  transition(() => { loadPages(pages, { id, name: info.name, folder: info.folder, library: true, stored: true }); set({ trail }) }, id, true)
 }
 /** Abre um board. A partir de outro, o caminho percorrido fica guardado. */
 export const openBoard = (id: string) => attempt(async () => {
@@ -181,35 +200,41 @@ export const openBoard = (id: string) => attempt(async () => {
   await enter(id, seen >= 0 ? from.slice(0, seen) : from)
 })
 export const newBoard = (folder = '', list: El[] = []) => attempt(async () => {
-  if (!(await leave())) return
+  if (!(await settled())) return
   // Em branco, só vira arquivo na primeira mudança; com modelo, já nasce salvo.
-  transition(() => { loadPages([newPage('Página 1', list)], blankDoc({ folder }), null, list.length > 0); set({ trail: [] }); if (list.length) fitView(undefined, undefined, false) })
+  transition(() => { loadPages([newPage('Página 1', list)], blankDoc({ folder }), null, list.length > 0); set({ trail: [] }) }, undefined, list.length > 0)
   if (list.length) await flush()
 })
 export const goHome = () => attempt(async () => {
   if (get().view === 'home' || !(await leave())) return
   const id = get().doc.id
-  await refresh()
+  await refresh().catch(() => {})
+  if (!(await settled())) return
   transition(() => set({ view: 'home', trail: [], selection: [], editing: null, tool: 'select', dialog: null }), id)
 })
 
-const show = (f: OpenedFile) => transition(() => { loadPages(parseDoc(f.text).pages, outside(f.path), f.path); set({ trail: [] }); fitView(undefined, undefined, false) })
-export const openFile = () => attempt(async () => { if (await leave()) { const f = await bridge.open(); if (f) show(f) } })
-export const openRecent = (path: string) => attempt(async () => { if (await leave()) show(await bridge.openRecent(path)) })
-export const openGiven = (f: OpenedFile) => attempt(async () => {
-  const id = parseDoc(f.text).id, root = get().lib?.root.toLowerCase()
-  // Aberto pelo Explorer, mas é da pasta de boards: entra como board, com conexões e salvamento automático.
-  if (id && root && f.path.toLowerCase().startsWith(root)) {
-    await refresh()
-    if (get().lib?.boards.some((b) => b.id === id)) { await openBoard(id); return }
+/** Caminho de um board na pasta, como o Windows o compara. */
+const pathOf = (b: BoardInfo) => [get().lib!.root.replace(/\\+$/, ''), b.folder, `${b.name}.prancheta`].filter(Boolean).join('\\').toLowerCase()
+
+/** Abre um arquivo. Se ele for da pasta de boards, abre como board: com conexões, mesmo id e salvamento automático. */
+async function openAny(f: OpenedFile) {
+  const doc = parseDoc(f.text)
+  if (get().lib) {
+    await refresh().catch(() => {})
+    const mine = get().lib!.boards.find((b) => pathOf(b) === f.path.toLowerCase())
+    if (mine) { await openBoard(mine.id); return }
   }
-  if (await leave()) show(f)
-})
+  if (!(await settled())) return
+  transition(() => { loadPages(doc.pages, outside(f.path, doc.id), f.path); set({ trail: [] }) }, undefined, true)
+}
+export const openFile = () => attempt(async () => { const f = await bridge.open(); if (f) await openAny(f) })
+export const openRecent = (path: string) => attempt(async () => openAny(await bridge.openRecent(path)))
+export const openGiven = (f: OpenedFile) => attempt(() => openAny(f))
 
 /** Cria um board a partir de um desenho solto na janela. */
 export const adoptPages = async (name: string, pages: Page[]) => {
   if (!(await leave())) return
-  transition(() => { loadPages(pages, blankDoc({ name })); set({ trail: [] }); fitView(undefined, undefined, false) })
+  transition(() => { loadPages(pages, blankDoc({ name })); set({ trail: [] }) }, undefined, true)
   await flush(true)
 }
 
@@ -222,12 +247,11 @@ export const adopt = () => attempt(async () => {
 
 export async function startup() {
   await attempt(refresh)
-  const icons = await attempt(() => bridge.icons())
-  if (icons) set({ icons })
+  await attempt(loadIcons)
   const { draft, file } = await bridge.startup()
   if (draft) await attempt(async () => {
-    loadPages(parseDoc(draft.text).pages, outside(draft.path), draft.path, true)
-    fitView(undefined, undefined, false)
+    const doc = parseDoc(draft.text)
+    transition(() => loadPages(doc.pages, outside(draft.path, draft.path ? doc.id : undefined), draft.path, true), undefined, true)
     toast('Recuperamos o desenho que não tinha sido salvo.')
   })
   if (file) await openGiven(file)
@@ -240,8 +264,9 @@ export async function startup() {
 export const rename = (id: string, name: string) => attempt(async () => {
   const s = get(), open = s.view === 'board' && s.doc.id === id
   if (!name.trim()) return
-  if (open && !s.doc.stored) { set({ doc: { ...s.doc, name: name.trim() } }); await flush(true); return }
   if (open) await flush()
+  // Ainda sem arquivo: o nome já entra na primeira gravação.
+  if (open && !get().doc.stored) { set((n) => ({ doc: { ...n.doc, name: name.trim() } })); await flush(true); return }
   const info = await bridge.boardRename(id, name)
   upsert(info)
   for (const b of get().lib?.boards ?? []) if (b.links.includes(id)) stale.add(b.id)
@@ -266,13 +291,15 @@ export const removeFolder = (name: string) => attempt(async () => {
   set((s) => ({ home: { ...s.home, tab: 'todos', folder: '' } }))
   toast('Coleção desfeita. Os boards continuam em Todos.')
 })
-export const chooseRoot = () => attempt(async () => { const lib = await bridge.chooseRoot(); if (lib) { await refresh(); set({ icons: await bridge.icons() }) } })
+export const chooseRoot = () => attempt(async () => { const lib = await bridge.chooseRoot(); if (lib) { set({ icons: null }); await refresh(); await loadIcons() } })
+export const retryLibrary = () => attempt(async () => { await refresh(); if (!get().icons) await loadIcons() })
 
 let metaChain: Promise<unknown> = Promise.resolve()
 export function saveMeta(fn: (m: LibraryMeta) => LibraryMeta) {
   const lib = get().lib
   if (!lib) return
   const meta = fn(lib.meta)
+  edits++
   set({ lib: { ...lib, meta } })
   metaChain = metaChain.then(() => attempt(() => bridge.metaSave(meta)))
 }
@@ -286,6 +313,8 @@ export function relate(a: string, b: string, text = '') {
 }
 export const unrelate = (id: string) => saveMeta((m) => ({ ...m, relations: m.relations.filter((r) => r.id !== id) }))
 export const labelRelation = (r: Relation) => set({ ask: { title: 'Nome da conexão', label: 'O que liga estes boards', value: r.text, ok: 'Salvar', run: (text) => saveMeta((m) => ({ ...m, relations: m.relations.map((x) => (x.id === r.id ? { ...x, text: text.trim().slice(0, 200) } : x)) })) } })
+
+export const pickRelation = (b: BoardInfo) => set({ pick: { title: `Conectar ${b.name}`, hint: 'A conexão aparece no mapa e nos dois boards.', without: [b.id], run: (to) => { relate(b.id, to.id); toast(`${b.name} e ${to.name} conectados`) } } })
 
 const here = () => (get().doc.library ? [get().doc.id] : [])
 export const pickPortal = () => set({ pick: { title: 'Colocar um portal', hint: 'O portal mostra o outro board dentro deste e leva até ele.', without: here(), run: (b) => insert([makeBoard(b.id, b.name, viewCenter(), { stroke: 'grafite' })]) } })

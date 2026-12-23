@@ -102,7 +102,9 @@ export const newDoc = (): Doc => ({ app: 'prancheta', version: 2, pages: [newPag
 
 export const serialize = (pages: Page[], id?: string) => JSON.stringify({ app: 'prancheta', version: 2, ...(id ? { id } : {}), pages } satisfies Doc, null, 1)
 
-const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
+/** Longe demais, a malha e as medidas perdem precisão. Nenhum desenho real chega perto. */
+const FAR = 1e6
+const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(FAR, Math.max(-FAR, v)) : d)
 const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d)
 const one = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? (v as T) : d)
 const pt = (v: any): Pt => ({ x: num(v?.x, 0), y: num(v?.y, 0) })
@@ -119,7 +121,7 @@ export function parseElement(v: any): El | null {
   const B = BASE_STYLE
   const base = {
     id: str(v.id, '') || uid(), x: num(v.x, 0), y: num(v.y, 0), w: Math.max(1, num(v.w, 100)), h: Math.max(1, num(v.h, 60)),
-    angle: num(v.angle, 0), seed: num(v.seed, 1), ...(typeof v.group === 'string' ? { group: v.group } : {}), ...(v.locked === true ? { locked: true } : {}), ...(isId(v.goto) ? { goto: v.goto as string } : {}),
+    angle: num(v.angle, 0), seed: typeof v.seed === 'number' && Number.isFinite(v.seed) ? v.seed : 1, ...(typeof v.group === 'string' ? { group: v.group } : {}), ...(v.locked === true ? { locked: true } : {}), ...(isId(v.goto) ? { goto: v.goto as string } : {}),
     stroke: color(v.stroke, B.stroke), fill: color(v.fill, B.fill), textColor: color(v.textColor, B.textColor),
     fillStyle: one(v.fillStyle, ['solid', 'hachure', 'cross', 'dots'], B.fillStyle), width: Math.min(60, Math.max(0.25, num(v.width, B.width))),
     dash: one(v.dash, ['solid', 'dashed', 'dotted'], B.dash), finish: one(v.finish, ['rascunho', 'caneta', 'tecnico'], B.finish),
@@ -127,7 +129,7 @@ export function parseElement(v: any): El | null {
     fontSize: Math.min(400, Math.max(4, num(v.fontSize, B.fontSize))), align: one(v.align, ['left', 'center', 'right'], B.align),
   } as const
   switch (v.type) {
-    case 'shape': return v.kind in SHAPES ? { ...base, type: 'shape', kind: v.kind, text: str(v.text, '') } : null
+    case 'shape': return typeof v.kind === 'string' && Object.hasOwn(SHAPES, v.kind) ? { ...base, type: 'shape', kind: v.kind as ShapeKind, text: str(v.text, '') } : null
     case 'text': return { ...base, type: 'text', text: str(v.text, ''), auto: v.auto !== false }
     case 'draw': {
       const pts = Array.isArray(v.pts) ? v.pts.filter((p: any) => Array.isArray(p)).map((p: any) => [num(p[0], 0), num(p[1], 0), num(p[2], 0.5)] as [number, number, number]) : []

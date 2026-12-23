@@ -22,6 +22,8 @@ Boards para Windows: do rascunho à arquitetura de software, conectados entre si
 - **Diagrama por texto** (`Ctrl+M`): escreva `Site -> API (api): HTTPS`. Também lê fluxogramas Mermaid.
 - **Exporta** PNG, SVG e PDF.
 
+![Mapa de conexões entre boards](docs/mapa.png)
+
 ![Arquitetura de sistema feita na Prancheta](docs/arquitetura.png)
 
 `F1` mostra todos os atalhos. `Shift+D` alterna entre os temas pérola e noite.

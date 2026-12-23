@@ -1,7 +1,7 @@
 import { Globe, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { IconHit, IconPage, LibItem } from '../../electron/api'
-import { message } from '../boards'
+import { attempt, loadIcons, message } from '../boards'
 import { bridge } from '../bridge'
 import { paint } from '../core/palette'
 import { iconUri } from '../core/svg'
@@ -28,7 +28,7 @@ export function IconPanel({ openMenu }: { openMenu: (m: MenuState) => void }) {
 }
 
 function Mine({ q, toWeb, openMenu }: { q: string; toWeb: () => void; openMenu: (m: MenuState) => void }) {
-  const icons = useApp((s) => s.icons), theme = useApp((s) => s.theme), some = useApp((s) => s.selection.length > 0), file = useRef<HTMLInputElement>(null)
+  const loaded = useApp((s) => s.icons), icons = loaded ?? [], theme = useApp((s) => s.theme), some = useApp((s) => s.selection.length > 0), file = useRef<HTMLInputElement>(null)
   const found = icons.filter((i) => plain(`${i.name} ${i.group}`).includes(plain(q.trim()))), groups = [...new Set(found.map((i) => i.group))].sort((a, b) => (a ? (b ? a.localeCompare(b, 'pt-BR') : 1) : -1))
   const menu = (e: React.MouseEvent, i: LibItem) => {
     e.preventDefault()
@@ -46,7 +46,8 @@ function Mine({ q, toWeb, openMenu }: { q: string; toWeb: () => void; openMenu: 
             ))}
           </div></section>
         ))}
-        {!found.length && (icons.length ? <p className="hint">Nenhum ícone com esse nome. <button type="button" className="link" onClick={toWeb}>Buscar na web</button></p>
+        {!loaded && <p className="hint">Não foi possível ler sua biblioteca de ícones. <button type="button" className="link" onClick={() => void attempt(loadIcons)}>Tentar de novo</button></p>}
+        {loaded && !found.length && (icons.length ? <p className="hint">Nenhum ícone com esse nome. <button type="button" className="link" onClick={toWeb}>Buscar na web</button></p>
           : <p className="hint">Sua biblioteca está vazia. Arraste arquivos SVG ou PNG para cá, <button type="button" className="link" onClick={toWeb}>busque na web</button> ou guarde um pedaço do seu desenho.</p>)}
       </div>
       <div className="lib-foot">
@@ -62,7 +63,7 @@ function Mine({ q, toWeb, openMenu }: { q: string; toWeb: () => void; openMenu: 
 let last: { q: string; page: IconPage } | null = null
 
 function Web({ q }: { q: string }) {
-  const query = q.trim(), theme = useApp((s) => s.theme), icons = useApp((s) => s.icons)
+  const query = q.trim(), theme = useApp((s) => s.theme), icons = useApp((s) => s.icons) ?? []
   const [page, setPage] = useState<IconPage | null>(last?.q === query ? last.page : null), [state, setState] = useState<'ok' | 'busca' | string>('ok'), [about, setAbout] = useState<IconHit | null>(null)
   const have = new Set(icons.map((i) => i.credit?.url))
   useEffect(() => {

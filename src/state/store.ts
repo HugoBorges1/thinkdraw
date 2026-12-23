@@ -27,7 +27,10 @@ export interface State {
   /** Boards percorridos até aqui, para voltar pelo caminho. */
   trail: { id: string; name: string }[]
   lib: LibraryState | null
-  icons: LibItem[]
+  /** Nulo até a biblioteca ser lida com sucesso: gravar antes disso apagaria o que está no disco. */
+  icons: LibItem[] | null
+  /** Por que a pasta de boards não pôde ser lida. */
+  libError: string | null
   ask: Ask | null
   pick: Pick | null
   pages: Page[]
@@ -55,7 +58,7 @@ export interface State {
 const doc = newDoc()
 export const blankDoc = (over: Partial<Current> = {}): Current => ({ id: uid(), name: 'Sem título', folder: '', library: true, stored: false, ...over })
 export const useApp = create<State>(() => ({
-  view: 'home', home: { tab: 'todos', folder: '', q: '', sort: 'modificado' }, doc: blankDoc(), trail: [], lib: null, icons: [], ask: null, pick: null,
+  view: 'home', home: { tab: 'todos', folder: '', q: '', sort: 'modificado' }, doc: blankDoc(), trail: [], lib: null, icons: null, libError: null, ask: null, pick: null,
   pages: doc.pages, page: doc.pages[0].id, selection: [], past: [], future: [], saved: doc.pages, path: null,
   tool: 'select', shape: 'rounded', toolLock: false, style: BASE_STYLE, link: { route: 'ortho', headA: 'none', headB: 'arrow' },
   cameras: {}, theme: 'perola', grid: true, snap: true, editing: null, dialog: null, drawer: 'formas', toast: null,
@@ -187,10 +190,14 @@ export function insert(list: El[], pick = true) {
   change((els) => [...back, ...els, ...front], pick ? { selection: list.map((e) => e.id), tool: 'select' } : {})
 }
 
+/** Elementos da seleção, com o conteúdo das áreas, prontos para copiar ou exportar. */
+export function picked(): El[] {
+  const list = elements(), ids = movers(get().selection)
+  return Scene.of(list).extract(list.filter((e) => ids.has(e.id)))
+}
+
 export function duplicate(dx = 24, dy = 24) {
-  const ids = movers(get().selection)
-  const copy = clone(elements().filter((e) => ids.has(e.id)), dx, dy)
-  insert(copy)
+  insert(clone(picked(), dx, dy))
 }
 
 export function group() {

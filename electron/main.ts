@@ -41,11 +41,13 @@ function fileArg(argv: string[]): string | null {
 
 type Library = ReturnType<typeof openLibrary>
 let library: Library | null = null
+/** Pasta em uso. Fica guardada à parte para dar para trocá-la mesmo quando ela não abre. */
+let root = ''
 const thumbs = () => data('miniaturas')
 const THUMB = /^([\w-]{6,64})-(perola|noite)\.png$/
 async function lib(): Promise<Library> {
   if (library) return library
-  let root = join(app.getPath('documents'), 'Prancheta')
+  root = join(app.getPath('documents'), 'Prancheta')
   try {
     const c = JSON.parse(await readFile(data('config.json'), 'utf8'))
     if (typeof c.root === 'string' && isAbsolute(c.root)) root = c.root
@@ -181,13 +183,13 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
     return out
   },
   async chooseRoot() {
-    const r = await dialog.showOpenDialog(win!, { title: 'Escolha a pasta dos seus boards', defaultPath: (await (await lib()).state()).root, properties: ['openDirectory', 'createDirectory'] })
+    const r = await dialog.showOpenDialog(win!, { title: 'Escolha a pasta dos seus boards', defaultPath: existsSync(root) ? root : app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] })
     if (r.canceled || !r.filePaths[0]) return null
     await writeSafe(data('config.json'), JSON.stringify({ root: r.filePaths[0] }))
     library = null
     return (await lib()).state()
   },
-  async openRoot() { const e = await shell.openPath((await (await lib()).state()).root); if (e) throw new Error('Não foi possível abrir a pasta.') },
+  async openRoot() { await lib(); const e = await shell.openPath(root); if (e) throw new Error('Não foi possível abrir a pasta.') },
   async open() {
     const r = await dialog.showOpenDialog(win!, { filters: FILTER, properties: ['openFile'] })
     return r.canceled || !r.filePaths[0] ? null : readDoc(r.filePaths[0])
@@ -200,7 +202,8 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
       throw new Error('O arquivo foi movido ou apagado.')
     }
   },
-  async recents() { return (await recents()).map((path) => ({ path, name: basename(path, '.' + EXT) })) },
+  // Os da pasta de boards já aparecem na home.
+  async recents() { await lib(); return (await recents()).filter((p) => !p.toLowerCase().startsWith(root.toLowerCase().replace(/\\+$/, '') + sep)).map((path) => ({ path, name: basename(path, '.' + EXT) })) },
   async save(path, name, text) {
     const target = path && granted.has(path) ? path : await askSave(name, EXT, FILTER)
     if (!target) return null

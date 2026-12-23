@@ -6,7 +6,7 @@ import { isBox, labelBelow, LABEL_WIDTH, Scene } from '../core/scene'
 import { shapeGeo } from '../core/shapes'
 import { layoutText } from '../core/text'
 import type { El } from '../core/types'
-import { beginGesture, cameraOf, cancelGesture, change, elementsOf, endGesture, get, set, useApp } from '../state/store'
+import { beginGesture, cameraOf, cancelGesture, change, elementsOf, endGesture, get, remove, set, useApp } from '../state/store'
 
 type Editable = Exclude<Extract<El, { text: string }>, { type: 'board' }>
 
@@ -25,7 +25,7 @@ function Field({ el }: { el: Editable }) {
     done.current = true
     const now = elementsOf(get()).find((e) => e.id === el.id)
     if (now?.type === 'text' && !now.text.trim()) {
-      if (first.current) { change((l) => l.filter((e) => e.id !== el.id), { selection: [] }); endGesture() } else cancelGesture()
+      if (first.current) { remove([el.id]); endGesture() } else cancelGesture()
     } else endGesture()
     if (get().editing === el.id) set({ editing: null })
   }

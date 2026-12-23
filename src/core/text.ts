@@ -16,6 +16,10 @@ let measure: Measure = (text, font, size, bold) => {
 export const setMeasure = (m: Measure) => { measure = m }
 export const textWidth: Measure = (t, f, s, b) => measure(t, f, s, b)
 
+const segmenter = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' })
+/** Caracteres como a pessoa os vê: emojis e acentos combinados não são partidos. */
+export const graphemes = (s: string) => Array.from(segmenter.segment(s), (x) => x.segment)
+
 export interface TextLayout { lines: string[]; width: number; height: number; line: number }
 const cache = new Map<string, TextLayout>()
 
@@ -31,14 +35,12 @@ export function layoutText(text: string, font: FontName, size: number, maxWidth 
     for (const word of raw.split(/(?<=\s)/)) {
       if (width((line + word).trimEnd()) <= maxWidth) { line += word; continue }
       if (line) { lines.push(line.trimEnd()); line = '' }
-      let rest = word
-      while (rest.length > 1 && width(rest.trimEnd()) > maxWidth) {
-        let cut = rest.length - 1
-        while (cut > 1 && width(rest.slice(0, cut)) > maxWidth) cut--
-        lines.push(rest.slice(0, cut))
-        rest = rest.slice(cut)
+      if (width(word.trimEnd()) <= maxWidth) { line = word; continue }
+      // Palavra maior que a linha: enche cada linha até onde couber.
+      for (const c of graphemes(word)) {
+        if (line && width(line + c) > maxWidth) { lines.push(line); line = '' }
+        line += c
       }
-      line = rest
     }
     lines.push(line.trimEnd())
   }

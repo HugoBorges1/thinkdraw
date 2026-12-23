@@ -1,7 +1,7 @@
 import { Plus, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BoardInfo } from '../../electron/api'
-import { labelRelation, openBoard, relate, saveMeta, unrelate } from '../boards'
+import { labelRelation, openBoard, pickRelation, relate, saveMeta, unrelate } from '../boards'
 import { edgesOf, NODE, placeBoards, type Edge } from '../core/graph'
 import type { Pt } from '../core/types'
 import { useApp } from '../state/store'
@@ -34,7 +34,9 @@ export function BoardMap({ boards, all, openMenu }: { boards: BoardInfo[]; all: 
     const z = Math.min(1, Math.max(0.2, Math.min((r.width - 80) / w, (r.height - 80) / h)))
     setCam({ z, x: x0 + w / 2 - r.width / 2 / z, y: y0 + h / 2 - r.height / 2 / z })
   }
-  useEffect(fit, [])
+  // Depois de organizar, enquadra as posições novas, e não as de antes.
+  const refit = useRef(true)
+  useEffect(() => { if (refit.current) { refit.current = false; fit() } }, [placed])
   useEffect(() => {
     const el = box.current!
     const wheel = (e: WheelEvent) => {
@@ -95,7 +97,7 @@ export function BoardMap({ boards, all, openMenu }: { boards: BoardInfo[]; all: 
             onContextMenu={(e) => { e.preventDefault(); openMenu({ x: e.clientX, y: e.clientY, items: [], extra: boardMenu(b, [], meta.favorites.includes(b.id)) }) }}>
             <span className="card-thumb" data-card={b.id}><Thumb board={b} /></span>
             <button type="button" className="node-name" onClick={(e) => { if (e.detail === 0) void openBoard(b.id) }}>{b.name}</button>
-            <button type="button" className="tie" aria-label={`Conectar ${b.name} a outro board`} title="Arraste até outro board para conectar" onPointerDown={(e) => start(e, { k: 'tie', id: b.id, to: world(e), over: null })}><Plus size={13} /></button>
+            <button type="button" className="tie" aria-label={`Conectar ${b.name} a outro board`} title="Arraste até outro board para conectar" onClick={(e) => { if (e.detail === 0) pickRelation(b) }} onPointerDown={(e) => start(e, { k: 'tie', id: b.id, to: world(e), over: null })}><Plus size={13} /></button>
           </div>
         ))}
         {visible.filter((e) => e.made).map((e) => {
@@ -106,7 +108,7 @@ export function BoardMap({ boards, all, openMenu }: { boards: BoardInfo[]; all: 
       </div>
       <div className="map-help" onPointerDown={(e) => e.stopPropagation()}>
         <p>Arraste o <b>+</b> de um board até outro para conectar. Setas mostram portais e ligações feitos nos desenhos.</p>
-        <button type="button" className="soft" onClick={() => { saveMeta((m) => ({ ...m, positions: {} })); setTimeout(fit, 30) }}><Sparkles size={14} />Organizar</button>
+        <button type="button" className="soft" onClick={() => { refit.current = true; saveMeta((m) => ({ ...m, positions: {} })) }}><Sparkles size={14} />Organizar</button>
         <button type="button" className="soft" onClick={fit}>Ver tudo</button>
       </div>
       {!all.length && <p className="nothing">Crie dois boards para começar a conectar.</p>}

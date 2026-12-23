@@ -3,12 +3,12 @@ import rough from 'roughjs'
 import type { Options } from 'roughjs/bin/core.js'
 import { headSize, labelBelow, LABEL_WIDTH, type LinkGeo, type Scene } from './scene'
 import { shapeGeo, SHAPES } from './shapes'
-import { layoutText } from './text'
+import { graphemes, layoutText } from './text'
 import type { BoardEl, Color, DrawEl, El, FontName, Head, LinkEl, Pt, Rect, ShapeEl, Style, TextEl } from './types'
 
 /** Instruções de desenho: a tela e o SVG interpretam exatamente a mesma lista. */
 export type Prim =
-  | { k: 'path'; d: string; stroke?: Color; fill?: Color; width: number; dash?: number[]; hole?: Rect }
+  | { k: 'path'; d: string; stroke?: Color; fill?: Color; width: number; dash?: number[]; hole?: Rect; /** Só aparece dentro deste contorno. */ inside?: string }
   | { k: 'text'; lines: { t: string; x: number; y: number }[]; font: FontName; size: number; bold: boolean; color: Color; align: CanvasTextAlign }
   | { k: 'image'; src: string; w: number; h: number; x?: number; y?: number }
   /** `currentColor` dentro do SVG vira `color`. */
@@ -23,12 +23,21 @@ function dashOf(s: Style): number[] | undefined {
   return undefined
 }
 
-const FILLS: Record<Exclude<Style['fillStyle'], 'solid'>, string> = { hachure: 'hachure', cross: 'cross-hatch', dots: 'dots' }
+const FILLS = { hachure: 'hachure', cross: 'cross-hatch' } as const
+const MAX_DOTS = 9000, MAX_LINES = 700
 
-function inkPath(d: string, s: Style & { seed: number }, scale: number, fill: Color | null, seedShift = 0): Prim[] {
+/** Trama de pontos recortada pela forma. Em áreas enormes o espaço cresce, para o custo não crescer junto. */
+function dotGrid(w: number, h: number, width: number): string {
+  const gap = Math.max(6 + width * 1.6, Math.sqrt((w * h) / MAX_DOTS))
+  let d = ''
+  for (let y = gap / 2, row = 0; y < h; y += gap, row++) for (let x = row % 2 ? gap : gap / 2; x < w; x += gap) d += `M${n(x)} ${n(y)}h.01`
+  return d
+}
+
+function inkPath(d: string, s: Style & { seed: number; w: number; h: number }, scale: number, fill: Color | null, seedShift = 0): Prim[] {
   const out: Prim[] = []
   const dash = dashOf(s)
-  const hatch = fill && s.fillStyle !== 'solid'
+  const hatch = fill && (s.fillStyle === 'hachure' || s.fillStyle === 'cross') ? s.fillStyle : null
   const sketch = s.finish !== 'tecnico'
   const opts: Options = {
     seed: s.seed + seedShift,
@@ -41,10 +50,11 @@ function inkPath(d: string, s: Style & { seed: number }, scale: number, fill: Co
   }
   if (hatch) {
     opts.fill = 'h:' + fill
-    opts.fillStyle = FILLS[s.fillStyle as keyof typeof FILLS]
-    opts.fillWeight = s.fillStyle === 'dots' ? 1.4 : Math.max(0.8, s.width * 0.55)
-    opts.hachureGap = 6 + s.width * 1.6
-  } else if (fill) out.push({ k: 'path', d, fill: 'f:' + fill, width: 0 })
+    opts.fillStyle = FILLS[hatch]
+    opts.fillWeight = Math.max(0.8, s.width * 0.55)
+    opts.hachureGap = Math.max(6 + s.width * 1.6, (s.w + s.h) / MAX_LINES)
+  } else if (fill && s.fillStyle === 'dots') out.push({ k: 'path', d: dotGrid(s.w, s.h, s.width), stroke: 'h:' + fill, width: 2 + s.width * 0.3, inside: d })
+  else if (fill) out.push({ k: 'path', d, fill: 'f:' + fill, width: 0 })
 
   if (sketch || hatch) {
     const drawn = gen.path(d, sketch ? opts : { ...opts, stroke: 'none' })
@@ -136,9 +146,9 @@ function boardPrims(e: BoardEl): Prim[] {
   const line = layoutText(name, e.font, e.fontSize), max = e.w - 24
   let label = name
   if (line.width > max || line.lines.length > 1) {
-    label = line.lines[0]
-    while (label.length > 1 && layoutText(label + '…', e.font, e.fontSize).width > max) label = label.slice(0, -1)
-    label = label.trimEnd() + '…'
+    const chars = graphemes(line.lines[0])
+    while (chars.length > 1 && layoutText(chars.join('') + '…', e.font, e.fontSize).width > max) chars.pop()
+    label = chars.join('').trimEnd() + '…'
   }
   out.push(...textBlock(label, { x: 12, y: top, w: max, h: strip }, e, { align: 'left', wrap: false }))
   return out

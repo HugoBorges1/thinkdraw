@@ -140,3 +140,31 @@ describe('setas no mesmo lado', () => {
     }
   })
 })
+
+describe('entradas difíceis', () => {
+  it('preenchimento de pontos tem custo limitado em qualquer tamanho', () => {
+    for (const [w, h] of [[120, 80], [5000, 3000], [900000, 2000]]) {
+      const e = makeShape('rect', 0, 0, { w, h, fill: 'azul', fillStyle: 'dots' }), size = JSON.stringify(primsOf(e, Scene.of([e]))).length
+      expect(size).toBeLessThan(400_000)
+      const l = { ...e, id: 'x', fillStyle: 'hachure' as const }
+      expect(JSON.stringify(primsOf(l, Scene.of([l]))).length).toBeLessThan(900_000)
+    }
+  })
+  it('nomes que existem em todo objeto não viram forma nem cor', () => {
+    expect(() => build(parse('Pedido (constructor) -> B (toString)'))).not.toThrow()
+    const els = parseDoc('{"app":"prancheta","version":1,"pages":[{"elements":[{"type":"shape","kind":"constructor"},{"type":"shape","kind":"rect","stroke":"constructor","x":1e21,"w":1e30}]}]}').pages[0].elements
+    expect(els).toHaveLength(1)
+    expect(els[0].x).toBeLessThanOrEqual(1e6)
+    expect(() => toSvg(els)).not.toThrow()
+  })
+  it('emojis e caracteres de controle não quebram a exportação', () => {
+    for (let w = 20; w < 200; w += 7) expect(() => encodeURIComponent(toSvg([makeShape('note', 0, 0, { w, h: 90, text: '👩‍👩‍👧😀🎉🇧🇷'.repeat(6) + '\v\u0001fim' })]).svg)).not.toThrow()
+    expect(toSvg([makeText(0, 0, 'a\vb')]).svg).not.toContain('\v')
+  })
+  it('a ponta de uma seta copiada sozinha fica onde estava', () => {
+    const a = makeShape('rect', 400, 300), b = makeShape('rect', 800, 300), l = makeLink({ x: 0, y: 0, id: a.id }, { x: 0, y: 0, id: b.id }), s = Scene.of([a, b, l])
+    const [only] = clone(s.extract([l])) as LinkEl[]
+    expect(only.a.id).toBeUndefined()
+    expect([only.a.x, only.b.x]).toEqual([s.link(l).a.x, s.link(l).b.x])
+  })
+})

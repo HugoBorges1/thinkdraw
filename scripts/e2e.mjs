@@ -14,14 +14,14 @@ const rootOf = (dir) => join(dir, 'boards')
 /** Cada teste usa uma pasta de boards própria: a pasta Documentos do usuário nunca é tocada. */
 async function open(dir, ...args) {
   mkdirSync(rootOf(dir), { recursive: true })
-  writeFileSync(join(dir, 'config.json'), JSON.stringify({ root: rootOf(dir) }))
+  if (!args.includes('--manter-config')) writeFileSync(join(dir, 'config.json'), JSON.stringify({ root: rootOf(dir) }))
   const app = await _electron.launch({ executablePath: electron, args: ['.', `--user-data-dir=${dir}`, ...args] })
   const page = await app.firstWindow()
   page.setDefaultTimeout(7000)
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
-  await page.waitForSelector('.home .side, .stage canvas')
+  await page.waitForSelector('.home .side, .stage canvas, .broken')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1360, 860))
   await page.waitForTimeout(400)
   const stub = (path) => app.evaluate(({ dialog, shell }, p) => {
@@ -248,6 +248,36 @@ const flows = {
     else console.log('      (não deu para simular disco cheio)')
     await save(t); await page.waitForTimeout(300); assert.ok(!existsSync(join(dir, 'recuperacao.json')))
     assert.deepEqual(t.errors, []); await t.quit()
+  },
+  /** Identidade dos arquivos, pasta fora do ar e biblioteca que não abre. */
+  async falhas(dir) {
+    let t = await open(dir), { page } = t, k = page.keyboard
+    const idOf = (f) => JSON.parse(readFileSync(f, 'utf8')).id
+    await newBoard(t); await k.press('r'); await drag(page, [500, 300], [640, 400]); await page.waitForTimeout(1000)
+    const file = files(dir)[0], id = idOf(file)
+    // Ctrl+O num arquivo da pasta de boards: continua sendo o mesmo board
+    await home(t); await t.stub(file); await k.press('Control+o'); await page.waitForSelector('.stage canvas'); await page.waitForTimeout(300); assert.equal(await page.locator('.state').count(), 0, 'abre como board')
+    await k.press('o'); await drag(page, [700, 300], [800, 380]); await page.waitForTimeout(1000); assert.equal(idOf(file), id, 'mantém o id'); assert.equal(files(dir).length, 1)
+    // cópia numa pasta de nome parecido é outro arquivo, e não o board atual
+    const twin = join(dir, 'boards-backup'); mkdirSync(twin); copyFileSync(file, join(twin, 'Sem título.prancheta'))
+    await t.stub(join(twin, 'Sem título.prancheta')); await k.press('Control+o'); await page.waitForSelector('.state:has-text("arquivo avulso")'); await home(t)
+    // recortar uma área leva o conteúdo junto
+    await newBoard(t); await k.press('f'); await drag(page, [400, 200], [800, 600]); await k.press('r'); await drag(page, [500, 300], [600, 400]); await k.press('Escape')
+    await page.mouse.click(400, 400); await k.press('Control+x'); await page.waitForTimeout(300); await k.press('Control+v'); await page.waitForTimeout(300)
+    assert.equal((await saved(t, dir))[0].elements.length, 2, 'recortar e colar não duplica')
+    // a biblioteca de ícones não abriu: guardar um item não pode apagar os outros
+    writeFileSync(join(dir, 'x.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg>'); writeFileSync(join(dir, 'y.svg'), readFileSync(join(dir, 'x.svg')))
+    await k.press('Escape'); await k.press('i'); await page.setInputFiles('.lib-foot input[type=file]', join(dir, 'x.svg')); await page.waitForSelector('.icons button'); await page.waitForTimeout(200); await home(t)
+    await t.stub(rootOf(dir)); await t.app.evaluate(() => { const fs = process.getBuiltinModule('fs/promises'); globalThis.__r = fs.readFile; fs.readFile = async (p, ...a) => { if (String(p).endsWith('icones.json')) throw Object.assign(new Error('preso'), { code: 'EBUSY', syscall: 'open' }); return globalThis.__r(p, ...a) } })
+    await page.click('.root'); await page.click('.menu button:has-text("Usar outra pasta")'); await page.waitForSelector('.toast.bad'); await page.click('.card .open >> nth=0'); await page.waitForSelector('.lib-list:has-text("Não foi possível ler")')
+    await t.app.evaluate(() => { process.getBuiltinModule('fs/promises').readFile = globalThis.__r })
+    await page.setInputFiles('.lib-foot input[type=file]', join(dir, 'y.svg')); await page.waitForFunction(() => document.querySelectorAll('.icons button').length === 2); await page.waitForTimeout(200)
+    assert.equal(JSON.parse(readFileSync(join(rootOf(dir), 'icones.json'), 'utf8')).length, 2, 'nenhum ícone perdido')
+    await t.quit()
+    // pasta em unidade desconectada: explica e deixa trocar
+    t = await open(dir); await t.quit(); writeFileSync(join(dir, 'config.json'), JSON.stringify({ root: 'Q:\\\\nao-existe\\\\boards' }))
+    t = await open(dir, '--manter-config'); ({ page } = t); await page.waitForSelector('.broken:has-text("Usar outra pasta")'); await t.shot('sem-pasta')
+    await t.stub(rootOf(dir)); await page.click('.broken button:has-text("Usar outra pasta")'); await page.waitForSelector('.card'); await t.quit()
   },
   async icones(dir) {
     const bad = `<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24" onload="alert(1)"><style>@import url(http://x.test/a.css);.a{fill:#ff0000}</style><script>alert(2)</script><image href="http://x.test/p.png"/><foreignObject><b>oi</b></foreignObject><a xlink:href="javascript:alert(3)"><path class="a" d="M2 2h20v20H2z"/></a><path style="fill:url(http://x.test/#g)" d="M4 4h4v4z"/></svg>`

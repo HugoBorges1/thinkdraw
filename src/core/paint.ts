@@ -52,6 +52,7 @@ function drawPrim(ctx: CanvasRenderingContext2D, p: Prim, theme: Theme) {
     c.rect(r.x, r.y, r.w, r.h)
     ctx.clip(c, 'evenodd')
   }
+  if (p.inside) { ctx.save(); ctx.clip(new Path2D(p.inside)) }
   if (p.fill) { ctx.fillStyle = paint(p.fill, theme); ctx.fill(path) }
   if (p.stroke) {
     ctx.strokeStyle = paint(p.stroke, theme)
@@ -59,6 +60,7 @@ function drawPrim(ctx: CanvasRenderingContext2D, p: Prim, theme: Theme) {
     ctx.setLineDash(p.dash ?? [])
     ctx.stroke(path)
   }
+  if (p.inside) ctx.restore()
   if (p.hole) ctx.restore()
 }
 

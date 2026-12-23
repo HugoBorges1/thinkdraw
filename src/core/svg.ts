@@ -5,10 +5,11 @@ import { Scene } from './scene'
 import { textPath, titleFont } from './ttf'
 import type { El, Rect } from './types'
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+/** Texto seguro para XML: sem caracteres de controle nem metades de emoji. */
+const esc = (s: string) => s.toWellFormed().replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 /** Endereço de imagem de um ícone, já com a cor aplicada. Como imagem, o SVG não executa nada nem busca nada fora. */
 export const iconUri = (src: string, color: string) =>
-  src.startsWith('<svg') ? `data:image/svg+xml;utf8,${encodeURIComponent(src.replaceAll('currentColor', color))}` : src
+  src.startsWith('<svg') ? `data:image/svg+xml;utf8,${encodeURIComponent(src.toWellFormed().replaceAll('currentColor', color))}` : src
 
 const ANCHOR = { left: 'start', center: 'middle', right: 'end' } as Record<string, string>
 
@@ -17,7 +18,7 @@ export function visualBounds(elements: readonly El[], margin = 0): Rect {
   return inflate(rectOf(elements.flatMap((e) => corners(scene.visual(e)))), margin)
 }
 
-function prim(p: Prim, theme: Theme, clip: (hole: Rect) => string, inline?: Map<string, string>): string {
+function prim(p: Prim, theme: Theme, clip: (area: Rect | string) => string, inline?: Map<string, string>): string {
   if (p.k === 'image') {
     const src = p.src.replace('{tema}', theme)
     return `<image href="${esc(inline?.get(src) ?? src)}" x="${p.x ?? 0}" y="${p.y ?? 0}" width="${p.w}" height="${p.h}" preserveAspectRatio="none"/>`
@@ -38,7 +39,7 @@ function prim(p: Prim, theme: Theme, clip: (hole: Rect) => string, inline?: Map<
   }
   const stroke = p.stroke ? ` stroke="${paint(p.stroke, theme)}" stroke-width="${p.width}"` : ''
   const dash = p.dash ? ` stroke-dasharray="${p.dash.join(' ')}"` : ''
-  return `<path d="${p.d}" fill="${p.fill ? paint(p.fill, theme) : 'none'}"${stroke}${dash}${p.hole ? clip(p.hole) : ''}/>`
+  return `<path d="${p.d}" fill="${p.fill ? paint(p.fill, theme) : 'none'}"${stroke}${dash}${p.hole ? clip(p.hole) : p.inside ? clip(p.inside) : ''}/>`
 }
 
 export interface SvgOptions { theme?: Theme; background?: boolean; margin?: number; css?: string; /** Imagens de fora do desenho, já convertidas para `data:`. */ inline?: Map<string, string> }
@@ -49,8 +50,9 @@ export function toSvg(elements: readonly El[], opt: SvgOptions = {}): { svg: str
   const b = visualBounds(elements, opt.margin ?? 24)
   const w = Math.max(1, Math.ceil(b.w)), h = Math.max(1, Math.ceil(b.h))
   const defs: string[] = []
-  const clip = (r: Rect) => {
+  const clip = (r: Rect | string) => {
     const id = `r${defs.length}`
+    if (typeof r === 'string') { defs.push(`<clipPath id="${id}"><path d="${r}"/></clipPath>`); return ` clip-path="url(#${id})"` }
     const big = `M${b.x - 99} ${b.y - 99}h${b.w + 198}v${b.h + 198}h${-b.w - 198}Z`
     defs.push(`<clipPath id="${id}"><path clip-rule="evenodd" d="${big}M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}Z"/></clipPath>`)
     return ` clip-path="url(#${id})"`

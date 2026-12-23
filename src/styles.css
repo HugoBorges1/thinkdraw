@@ -269,6 +269,11 @@ output { width: 40px; text-align: right; color: var(--tinta-2); font-variant-num
 .outside button:hover { background: var(--leve); }
 .outside small { font-size: 13px; color: var(--tinta-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Quando algo falha */
+.broken { position: relative; grid-column: 1 / -1; align-self: center; justify-self: center; max-width: 560px; padding: 32px; display: grid; gap: 14px; }
+.broken p { font-size: 15px; color: var(--tinta-2); user-select: text; }
+.broken div { display: flex; gap: 8px; }
+
 /* Mapa */
 .map { flex: 1; position: relative; overflow: hidden; margin: 0 0 0 10px; border: 1px solid var(--linha); border-right: 0; border-bottom: 0; border-radius: 14px 0 0 0; background: var(--vidro); touch-action: none; cursor: grab; }
 .map:active { cursor: grabbing; }

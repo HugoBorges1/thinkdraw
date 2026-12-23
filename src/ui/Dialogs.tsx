@@ -8,7 +8,7 @@ import { toSvg, visualBounds } from '../core/svg'
 import type { Finish } from '../core/types'
 import { openBoard } from '../boards'
 import { exportDrawing, inlineImages, type ExportOptions } from '../files'
-import { elementsOf, fitView, get, insert, set, useApp, viewCenter, type Ask, type Pick } from '../state/store'
+import { elementsOf, fitView, get, insert, picked, set, useApp, viewCenter, type Ask, type Pick } from '../state/store'
 import { keyLabel, Thumb } from './parts'
 
 const close = () => set({ dialog: null, ask: null, pick: null })
@@ -111,15 +111,15 @@ function FromText() {
 }
 
 function Export() {
-  const theme = useApp((s) => s.theme), hasSel = useApp((s) => s.selection.length > 0), all = useApp(elementsOf), selection = useApp((s) => s.selection)
+  const theme = useApp((s) => s.theme), hasSel = useApp((s) => s.selection.length > 0), all = useApp(elementsOf)
   const [o, setO] = useState<ExportOptions>({ format: 'png', scale: 2, background: true, theme, onlySelection: hasSel }), [busy, setBusy] = useState(false)
   const up = (p: Partial<ExportOptions>) => setO((x) => ({ ...x, ...p }))
   const [inline, setInline] = useState<Map<string, string>>()
   useEffect(() => { let on = true; void inlineImages(all, o.theme).then((m) => on && setInline(m)); return () => { on = false } }, [all, o.theme])
   const out = useMemo(() => {
-    const ids = new Set(selection), list = o.onlySelection ? all.filter((e) => ids.has(e.id)) : all
+    const list = o.onlySelection ? picked() : all
     return list.length ? toSvg(list, { theme: o.theme, background: o.background, inline }) : null
-  }, [all, selection, o, inline])
+  }, [all, o, inline])
   const run = async () => { setBusy(true); if (await exportDrawing(o)) close(); setBusy(false) }
   const pick = <T,>(label: string, value: T, opts: [T, string][], on: (v: T) => void) => (
     <div className="field"><span>{label}</span><div className="choice" role="group" aria-label={label}>{opts.map(([v, n]) => <button key={n} type="button" aria-pressed={v === value} onClick={() => on(v)}>{n}</button>)}</div></div>

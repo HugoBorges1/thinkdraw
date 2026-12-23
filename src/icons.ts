@@ -1,5 +1,5 @@
 import type { Credit, IconHit, LibItem } from '../electron/api'
-import { attempt, message } from './boards'
+import { attempt, loadIcons, message } from './boards'
 import { bridge } from './bridge'
 import { center } from './core/geometry'
 import { clone, makeIcon, parseElements, uid } from './core/model'
@@ -7,14 +7,20 @@ import { paint } from './core/palette'
 import { toSvg, visualBounds } from './core/svg'
 import { cleanSvg } from './core/svgclean'
 import type { El, Pt } from './core/types'
-import { elements, get, insert, movers, set, toast, viewCenter } from './state/store'
+import { elements, get, insert, picked, set, toast, viewCenter } from './state/store'
 
 /** Licenças que pedem o nome do autor junto do desenho. */
 export const needsCredit = (license: string) => /\bCC[ -]BY|attribution|GPL/i.test(license)
 
 let chain: Promise<unknown> = Promise.resolve()
 function write(fn: (l: LibItem[]) => LibItem[]) {
-  const before = get().icons, icons = fn(before)
+  const before = get().icons
+  if (!before) {
+    // A leitura falhou na abertura: tenta de novo antes de mudar qualquer coisa.
+    void attempt(async () => { await loadIcons(); if (get().icons) write(fn) })
+    return
+  }
+  const icons = fn(before)
   set({ icons })
   chain = chain.then(() => bridge.iconsSave(icons)).catch((e) => { if (get().icons === icons) set({ icons: before }); toast(message(e), true) })
 }
@@ -54,7 +60,7 @@ export const importFiles = (files: File[], group = '') => attempt(async () => {
 
 /** Busca o ícone, limpa e guarda. Se já estiver na biblioteca, usa o que existe. */
 export async function importWeb(hit: IconHit): Promise<LibItem | undefined> {
-  const url = webUrl(hit.id), have = get().icons.find((i) => i.credit?.url === url)
+  const url = webUrl(hit.id), have = get().icons?.find((i) => i.credit?.url === url)
   if (have) return have
   return attempt(async () => {
     const c = cleanSvg(await bridge.iconFetch(hit.id)), credit: Credit = { ...hit.credit, url }
@@ -83,7 +89,7 @@ export function place(item: LibItem, drop?: Pt) {
 }
 
 export function saveSelection() {
-  const ids = movers(get().selection), list = elements().filter((e) => ids.has(e.id))
+  const list = picked()
   if (!list.length) return
   set({
     ask: {
