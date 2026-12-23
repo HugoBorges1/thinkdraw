@@ -1,4 +1,6 @@
-import { copy, copyPng, cut, newFile, openFile, paste, saveFile } from './files'
+import { adopt, followSelection, goHome, hasTarget, newBoard, openFile, pickLink, pickPortal, save, saveOutside, unlink } from './boards'
+import { copy, copyPng, cut, paste } from './files'
+import { copyCredits, credits, saveSelection } from './icons'
 import type { ShapeKind, Style } from './core/types'
 import { SHAPES } from './core/shapes'
 import {
@@ -6,7 +8,7 @@ import {
   translateSelection, undo, ungroup, useApp, zoomAt, type Tool,
 } from './state/store'
 
-export interface Action { id: string; nome: string; grupo: string; keys?: string[]; run: () => void; when?: () => boolean; hidden?: boolean }
+export interface Action { id: string; nome: string; grupo: string; keys?: string[]; run: () => void; when?: () => boolean; hidden?: boolean; /** Também funciona na tela inicial. */ home?: boolean }
 
 const some = () => get().selection.length > 0
 const many = () => get().selection.length > 1
@@ -22,27 +24,34 @@ function copyStyle() {
 }
 
 const LAST = 'prancheta.tema'
-export function setTheme(theme: 'papel' | 'planta') { set({ theme }); localStorage.setItem(LAST, theme) }
+export function setTheme(theme: 'perola' | 'noite') { set({ theme }); localStorage.setItem(LAST, theme) }
 export function loadPrefs() {
   const t = localStorage.getItem(LAST)
   set({
-    theme: t === 'planta' || t === 'papel' ? t : matchMedia('(prefers-color-scheme: dark)').matches ? 'planta' : 'papel',
-    grid: localStorage.getItem('prancheta.malha') !== '0', snap: localStorage.getItem('prancheta.encaixe') !== '0', library: localStorage.getItem('prancheta.formas') !== '0',
+    theme: t === 'noite' || t === 'planta' ? 'noite' : t ? 'perola' : matchMedia('(prefers-color-scheme: dark)').matches ? 'noite' : 'perola',
+    grid: localStorage.getItem('prancheta.malha') !== '0', snap: localStorage.getItem('prancheta.encaixe') !== '0', drawer: localStorage.getItem('prancheta.formas') === '0' ? null : 'formas',
   })
   useApp.subscribe((s, p) => {
     if (s.grid !== p.grid) localStorage.setItem('prancheta.malha', s.grid ? '1' : '0')
     if (s.snap !== p.snap) localStorage.setItem('prancheta.encaixe', s.snap ? '1' : '0')
-    if (s.library !== p.library) localStorage.setItem('prancheta.formas', s.library ? '1' : '0')
+    if (s.drawer !== p.drawer) localStorage.setItem('prancheta.formas', s.drawer ? '1' : '0')
   })
 }
 
 const shapeKeys: Partial<Record<ShapeKind, string>> = { rect: 'R', rounded: 'U', ellipse: 'O', diamond: 'D', note: 'N', boundary: 'F', database: 'B' }
 
 export const ACTIONS: Action[] = [
-  { id: 'novo', nome: 'Novo desenho', grupo: 'Arquivo', keys: ['Ctrl+N'], run: () => void newFile() },
-  { id: 'abrir', nome: 'Abrir…', grupo: 'Arquivo', keys: ['Ctrl+O'], run: () => void openFile() },
-  { id: 'salvar', nome: 'Salvar', grupo: 'Arquivo', keys: ['Ctrl+S'], run: () => void saveFile() },
-  { id: 'salvar-como', nome: 'Salvar como…', grupo: 'Arquivo', keys: ['Ctrl+Shift+S'], run: () => void saveFile(true) },
+  { id: 'inicio', nome: 'Meus boards', grupo: 'Boards', keys: ['Ctrl+H'], run: () => void goHome() },
+  { id: 'novo', nome: 'Novo board', grupo: 'Boards', keys: ['Ctrl+N'], run: () => { const s = get(); void newBoard(s.view === 'home' ? (s.home.tab === 'colecao' ? s.home.folder : '') : s.doc.folder) }, home: true },
+  { id: 'mapa', nome: 'Mapa de conexões', grupo: 'Boards', run: () => void goHome().then(() => { if (get().view === 'home') set((s) => ({ home: { ...s.home, tab: 'mapa' } })) }), home: true },
+  { id: 'portal', nome: 'Colocar portal para outro board…', grupo: 'Boards', keys: ['Shift+B'], run: pickPortal },
+  { id: 'ligar', nome: 'Ligar a um board…', grupo: 'Boards', keys: ['Shift+L'], run: pickLink, when: () => selected().some((e) => e.type !== 'board') },
+  { id: 'desligar', nome: 'Tirar a ligação', grupo: 'Boards', run: unlink, when: () => selected().some((e) => e.goto) },
+  { id: 'seguir', nome: 'Abrir o board ligado', grupo: 'Boards', keys: ['Ctrl+Enter'], run: followSelection, when: hasTarget },
+  { id: 'guardar', nome: 'Guardar nos meus boards', grupo: 'Boards', run: () => void adopt(), when: () => !get().doc.library },
+  { id: 'abrir', nome: 'Abrir arquivo…', grupo: 'Arquivo', keys: ['Ctrl+O'], run: () => void openFile(), home: true },
+  { id: 'salvar', nome: 'Salvar', grupo: 'Arquivo', keys: ['Ctrl+S'], run: () => void save() },
+  { id: 'salvar-como', nome: 'Salvar uma cópia em…', grupo: 'Arquivo', keys: ['Ctrl+Shift+S'], run: () => void saveOutside(true) },
   { id: 'exportar', nome: 'Exportar PNG, SVG ou PDF…', grupo: 'Arquivo', keys: ['Ctrl+E'], run: () => set({ dialog: 'exportar' }) },
 
   { id: 'selecionar', nome: 'Selecionar', grupo: 'Ferramentas', keys: ['V', '1'], run: tool('select') },
@@ -56,6 +65,10 @@ export const ACTIONS: Action[] = [
 
   { id: 'diagrama', nome: 'Diagrama por texto…', grupo: 'Inserir', keys: ['Ctrl+M'], run: () => set({ dialog: 'texto' }) },
 
+  { id: 'icones', nome: 'Meus ícones', grupo: 'Inserir', keys: ['I'], run: () => set((s) => ({ drawer: s.drawer === 'icones' ? null : 'icones' })) },
+  { id: 'guardar-selecao', nome: 'Guardar seleção na biblioteca…', grupo: 'Inserir', run: saveSelection, when: some },
+  { id: 'creditos', nome: 'Copiar créditos dos ícones', grupo: 'Inserir', run: () => void copyCredits(), when: () => credits().length > 0 },
+
   { id: 'desfazer', nome: 'Desfazer', grupo: 'Editar', keys: ['Ctrl+Z'], run: undo, when: () => get().past.length > 0 },
   { id: 'refazer', nome: 'Refazer', grupo: 'Editar', keys: ['Ctrl+Shift+Z', 'Ctrl+Y'], run: redo, when: () => get().future.length > 0 },
   { id: 'recortar', nome: 'Recortar', grupo: 'Editar', keys: ['Ctrl+X'], run: () => void cut(), when: some },
@@ -67,7 +80,7 @@ export const ACTIONS: Action[] = [
   { id: 'colar-estilo', nome: 'Colar estilo', grupo: 'Editar', keys: ['Ctrl+Alt+V'], run: () => copiedStyle && applyStyle(copiedStyle), when: () => some() && !!copiedStyle },
   { id: 'tudo', nome: 'Selecionar tudo', grupo: 'Editar', keys: ['Ctrl+A'], run: selectAll },
   { id: 'apagar', nome: 'Apagar', grupo: 'Editar', keys: ['Delete', 'Backspace'], run: () => remove(get().selection), when: some },
-  { id: 'editar-texto', nome: 'Editar texto', grupo: 'Editar', keys: ['Enter', 'F2'], run: () => { const [e] = selected(); if (e && 'text' in e && !e.locked) set({ editing: e.id }) }, when: () => get().selection.length === 1 },
+  { id: 'editar-texto', nome: 'Editar texto', grupo: 'Editar', keys: ['Enter', 'F2'], run: () => { const [e] = selected(); if (e && 'text' in e && e.type !== 'board' && !e.locked) set({ editing: e.id }) }, when: () => get().selection.length === 1 },
 
   { id: 'agrupar', nome: 'Agrupar', grupo: 'Organizar', keys: ['Ctrl+G'], run: group, when: many },
   { id: 'desagrupar', nome: 'Desagrupar', grupo: 'Organizar', keys: ['Ctrl+Shift+G'], run: ungroup, when: () => selected().some((e) => e.group) },
@@ -94,13 +107,13 @@ export const ACTIONS: Action[] = [
   { id: 'zoom-menos', nome: 'Afastar', grupo: 'Exibir', keys: ['Ctrl+-'], run: () => zoomAt(cameraOf(get()).z / 1.25) },
   { id: 'malha', nome: 'Mostrar ou ocultar a malha', grupo: 'Exibir', keys: ['Shift+G'], run: () => set((s) => ({ grid: !s.grid })) },
   { id: 'encaixe', nome: 'Ligar ou desligar o encaixe', grupo: 'Exibir', keys: ['Shift+S'], run: () => { set((s) => ({ snap: !s.snap })); toast(get().snap ? 'Encaixe ligado' : 'Encaixe desligado') } },
-  { id: 'biblioteca', nome: 'Mostrar ou ocultar as formas', grupo: 'Exibir', keys: ['S'], run: () => set((s) => ({ library: !s.library })) },
-  { id: 'tema', nome: 'Alternar entre papel e planta azul', grupo: 'Exibir', keys: ['Shift+D'], run: () => setTheme(get().theme === 'papel' ? 'planta' : 'papel') },
-  { id: 'comandos', nome: 'Buscar comandos e textos', grupo: 'Ajuda', keys: ['Ctrl+K', 'Ctrl+F'], run: () => set({ dialog: 'comandos' }), hidden: true },
-  { id: 'atalhos', nome: 'Atalhos do teclado', grupo: 'Ajuda', keys: ['F1', '?', 'Shift+?'], run: () => set({ dialog: 'atalhos' }) },
+  { id: 'biblioteca', nome: 'Mostrar ou ocultar as formas', grupo: 'Exibir', keys: ['S'], run: () => set((s) => ({ drawer: s.drawer === 'formas' ? null : 'formas' })) },
+  { id: 'tema', nome: 'Alternar entre pérola e noite', grupo: 'Exibir', keys: ['Shift+D'], run: () => setTheme(get().theme === 'perola' ? 'noite' : 'perola'), home: true },
+  { id: 'comandos', nome: 'Buscar comandos e textos', grupo: 'Ajuda', keys: ['Ctrl+K', 'Ctrl+F'], run: () => set({ dialog: 'comandos' }), hidden: true, home: true },
+  { id: 'atalhos', nome: 'Atalhos do teclado', grupo: 'Ajuda', keys: ['F1', '?', 'Shift+?'], run: () => set({ dialog: 'atalhos' }), home: true },
 ]
 export const act = Object.fromEntries(ACTIONS.map((a) => [a.id, a])) as Record<string, Action>
-export const canRun = (a: Action) => !a.when || a.when()
+export const canRun = (a: Action) => (get().view === 'board' || !!a.home) && (!a.when || a.when())
 
 const byKey = new Map(ACTIONS.flatMap((a) => (a.keys ?? []).map((k) => [k, a] as const)))
 
@@ -109,7 +122,7 @@ export function handleKey(e: KeyboardEvent): boolean {
   const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
   const arrow = arrows[e.key]
   if (arrow && !e.ctrlKey && !e.altKey) {
-    if (!some()) return false
+    if (!some() || get().view === 'home') return false
     const step = e.shiftKey ? 10 : 1
     translateSelection(arrow[0] * step, arrow[1] * step)
     return true

@@ -267,7 +267,8 @@ export function shapeGeo(kind: ShapeKind, w: number, h: number): ShapeGeo {
   }
 }
 
-function below(w: number, h: number): Rect {
+/** Área do texto que fica embaixo de uma forma ou de um ícone. */
+export function below(w: number, h: number): Rect {
   const tw = Math.max(w * 1.6, 130)
   return { x: (w - tw) / 2, y: h + 6, w: tw, h: 24 }
 }

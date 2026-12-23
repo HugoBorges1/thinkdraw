@@ -2,7 +2,7 @@ import { primsOf, type Prim } from './display'
 import { intersects } from './geometry'
 import { paint, PAPER, type Theme } from './palette'
 import { Scene } from './scene'
-import { visualBounds } from './svg'
+import { iconUri, visualBounds } from './svg'
 import { cssFont } from './text'
 import type { El, Rect } from './types'
 
@@ -15,6 +15,8 @@ export const setImageListener = (fn: () => void) => { onImage = fn }
 function image(src: string): HTMLImageElement {
   let img = images.get(src)
   if (!img) {
+    // Trocar de cor gera um endereço novo: as imagens mais antigas saem para a memória não crescer sem fim.
+    if (images.size > 600) images.delete(images.keys().next().value!)
     img = new Image()
     img.onload = () => onImage()
     img.src = src
@@ -25,7 +27,12 @@ function image(src: string): HTMLImageElement {
 
 function drawPrim(ctx: CanvasRenderingContext2D, p: Prim, theme: Theme) {
   if (p.k === 'image') {
-    const img = image(p.src)
+    const img = image(p.src.replace('{tema}', theme))
+    if (img.complete && img.naturalWidth) ctx.drawImage(img, p.x ?? 0, p.y ?? 0, p.w, p.h)
+    return
+  }
+  if (p.k === 'icon') {
+    const img = image(iconUri(p.src, paint(p.color, theme)))
     if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, p.w, p.h)
     return
   }
@@ -76,8 +83,16 @@ export function drawScene(ctx: CanvasRenderingContext2D, elements: readonly El[]
   }
 }
 
+async function imagesReady(elements: readonly El[], theme: Theme) {
+  const scene = Scene.of(elements)
+  await Promise.all(elements.flatMap((e) => primsOf(e, scene)).map((p) => {
+    const src = p.k === 'image' ? p.src.replace('{tema}', theme) : p.k === 'icon' ? iconUri(p.src, paint(p.color, theme)) : null
+    return src && image(src).decode().catch(() => {})
+  }))
+}
+
 export async function toPng(elements: readonly El[], opt: { scale: number; theme: Theme; background: boolean; margin?: number }): Promise<Blob> {
-  for (const e of elements) if (e.type === 'image') await image(e.src).decode().catch(() => {})
+  await imagesReady(elements, opt.theme)
   const b = visualBounds(elements, opt.margin ?? 24)
   const scale = Math.min(opt.scale, 16000 / Math.max(b.w, b.h, 1), Math.sqrt(2e8 / Math.max(1, b.w * b.h)))
   const canvas = document.createElement('canvas')
@@ -89,4 +104,21 @@ export async function toPng(elements: readonly El[], opt: { scale: number; theme
   ctx.translate(-b.x, -b.y)
   drawScene(ctx, elements, opt.theme)
   return new Promise((ok, no) => canvas.toBlob((r) => (r ? ok(r) : no(new Error('Não foi possível gerar a imagem.'))), 'image/png'))
+}
+
+export const THUMB = { w: 480, h: 300 }
+/** Miniatura de um board, com fundo transparente. */
+export async function toThumb(elements: readonly El[], theme: Theme): Promise<Blob> {
+  const canvas = document.createElement('canvas')
+  canvas.width = THUMB.w
+  canvas.height = THUMB.h
+  if (elements.length) {
+    await imagesReady(elements, theme)
+    const b = visualBounds(elements), k = Math.min(1.1, (THUMB.w - 32) / Math.max(1, b.w), (THUMB.h - 32) / Math.max(1, b.h)), ctx = canvas.getContext('2d')!
+    ctx.translate(THUMB.w / 2, THUMB.h / 2)
+    ctx.scale(k, k)
+    ctx.translate(-b.x - b.w / 2, -b.y - b.h / 2)
+    drawScene(ctx, elements, theme)
+  }
+  return new Promise((ok, no) => canvas.toBlob((r) => (r ? ok(r) : no(new Error('Não foi possível gerar a miniatura.'))), 'image/png'))
 }

@@ -2,18 +2,18 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { TABLE_PAD } from '../core/display'
 import { fit } from '../core/model'
 import { FONTS, paint } from '../core/palette'
-import { isBox, LABEL_WIDTH, Scene } from '../core/scene'
-import { shapeGeo, SHAPES } from '../core/shapes'
+import { isBox, labelBelow, LABEL_WIDTH, Scene } from '../core/scene'
+import { shapeGeo } from '../core/shapes'
 import { layoutText } from '../core/text'
 import type { El } from '../core/types'
 import { beginGesture, cameraOf, cancelGesture, change, elementsOf, endGesture, get, set, useApp } from '../state/store'
 
-type Editable = Extract<El, { text: string }>
+type Editable = Exclude<Extract<El, { text: string }>, { type: 'board' }>
 
 export function Editor() {
   const id = useApp((s) => s.editing)
   const el = useApp((s) => elementsOf(s).find((e) => e.id === s.editing))
-  return id && el && 'text' in el ? <Field key={id} el={el} /> : null
+  return id && el && 'text' in el && el.type !== 'board' ? <Field key={id} el={el} /> : null
 }
 
 function Field({ el }: { el: Editable }) {
@@ -46,13 +46,14 @@ function Field({ el }: { el: Editable }) {
   if (!isBox(el)) {
     const g = Scene.of(elementsOf(get())).link(el), l = layoutText(el.text || ' ', el.font, el.fontSize, LABEL_WIDTH)
     w = LABEL_WIDTH; h = l.height; x = g.mid.x - w / 2; y = g.mid.y - h / 2; align = 'center'
-  } else if (el.type === 'shape') {
-    const table = el.kind === 'table', b = table ? { x: TABLE_PAD, y: 6, w: el.w - 2 * TABLE_PAD, h: el.h - 12 } : shapeGeo(el.kind, el.w, el.h).text
-    const top = table || bold || SHAPES[el.kind].below
+  } else if (el.type !== 'text') {
+    const low = labelBelow(el), table = el.type === 'shape' && el.kind === 'table'
+    const b = table ? { x: TABLE_PAD, y: 6, w: el.w - 2 * TABLE_PAD, h: el.h - 12 } : low ?? shapeGeo((el as Extract<El, { type: 'shape' }>).kind, el.w, el.h).text
+    const top = table || bold || !!low
     h = top && !table ? layoutText(el.text || ' ', el.font, el.fontSize, b.w, bold).height : table ? b.h : layoutText(el.text || ' ', el.font, el.fontSize, b.w).height
     w = b.w; x = el.x + b.x; y = el.y + (top ? b.y : b.y + (b.h - h) / 2); angle = el.angle
     if (table || bold) align = 'left'
-    else if (SHAPES[el.kind].below) align = 'center'
+    else if (low) align = 'center'
     ox = el.x + el.w / 2 - x; oy = el.y + el.h / 2 - y
   } else {
     x = el.x; y = el.y; h = el.h; w = el.auto ? el.w + el.fontSize * 2 : el.w; angle = el.angle; ox = el.w / 2; oy = el.h / 2

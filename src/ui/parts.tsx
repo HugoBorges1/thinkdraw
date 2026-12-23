@@ -1,7 +1,12 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { act, canRun, type Action } from '../actions'
+import type { BoardInfo } from '../../electron/api'
+import { thumbUrl } from '../boards'
 import { shapeGeo, SHAPES } from '../core/shapes'
+import { toSvg } from '../core/svg'
+import { TEMPLATES, type Template } from '../core/templates'
 import type { ShapeKind } from '../core/types'
+import { useApp } from '../state/store'
 
 export const keyLabel = (k: string) => k.replace('Delete', 'Del')
 
@@ -31,7 +36,7 @@ export function IconButton({ label, keys, active, disabled, onClick, children, c
   )
 }
 
-export interface MenuState { x: number; y: number; items: (string | null)[]; up?: boolean; extra?: { nome: string; run: () => void }[] }
+export interface MenuState { x: number; y: number; items: (string | null)[]; up?: boolean; extra?: ({ nome: string; run: () => void; on?: boolean } | null)[] }
 
 /** Menu de comandos. `null` separa grupos. */
 export function Menu({ menu, close }: { menu: MenuState; close: () => void }) {
@@ -66,8 +71,24 @@ export function Menu({ menu, close }: { menu: MenuState; close: () => void }) {
           </button>
         )
       })}
-      {menu.extra?.length ? <hr /> : null}
-      {menu.extra?.map((x) => <button key={x.nome} type="button" role="menuitem" onClick={() => go(x.run)}><span>{x.nome}</span></button>)}
+      {menu.items.length && menu.extra?.length ? <hr /> : null}
+      {menu.extra?.map((x, i, l) => (x ? <button key={x.nome} type="button" role={x.on === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={x.on} onClick={() => go(x.run)}><span>{x.nome}</span></button> : l[i - 1] && i < l.length - 1 ? <hr key={i} /> : null))}
     </div>
   )
+}
+
+export function Templates({ onPick }: { onPick: (t: Template) => void }) {
+  const theme = useApp((s) => s.theme)
+  const cards = useMemo(() => TEMPLATES.map((t) => ({ t, svg: `data:image/svg+xml;utf8,${encodeURIComponent(toSvg(t.make(), { theme, background: false, margin: 10 }).svg)}` })), [theme])
+  return (
+    <div className="templates">
+      {cards.map(({ t, svg }) => <button key={t.id} type="button" onClick={() => onPick(t)}><span className="thumb"><img src={svg} alt="" /></span><strong>{t.nome}</strong><small>{t.descricao}</small></button>)}
+    </div>
+  )
+}
+
+/** Miniatura de um board no tema em uso. */
+export function Thumb({ board }: { board: BoardInfo }) {
+  const theme = useApp((s) => s.theme), src = thumbUrl(board, theme)
+  return src ? <img src={src} alt="" draggable={false} /> : <i className="no-thumb" />
 }

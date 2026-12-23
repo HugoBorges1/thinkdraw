@@ -1,11 +1,12 @@
 import { center, clamp, contains, corners, dist, inflate, inRect, intersects, rectOf, rotate, union } from '../core/geometry'
 import { clone, fit, makeLink, makeShape, makeText, newSeed, translate, uid } from '../core/model'
 import { drawScene, setImageListener } from '../core/paint'
-import { PAPER } from '../core/palette'
-import { anchorPoint, boxBounds, isBox, outlineOf, Scene, sidePoint } from '../core/scene'
+import { FONTS, PAPER } from '../core/palette'
+import { anchorPoint, boxBounds, isBox, labelBelow, outlineOf, Scene, sidePoint } from '../core/scene'
 import type { Dir } from '../core/router'
 import { VEC } from '../core/router'
-import { SHAPES } from '../core/shapes'
+import { boardCard } from '../core/display'
+import { openBoard, targetOf } from '../boards'
 import type { BoxEl, DrawEl, El, End, LinkEl, Pt, Rect, ShapeEl, TextEl } from '../core/types'
 import {
   beginGesture, camera, cameraOf, cancelGesture, change, elements, elementsOf, endGesture, get, insert, movers, remove, selected, set, setCamera,
@@ -25,12 +26,13 @@ type Mode =
   | { k: 'via'; id: string; index: number; insert: boolean; from: Pt; moved: boolean }
   | { k: 'draw'; pts: [number, number, number][]; id: string }
   | { k: 'erase'; ids: Set<string> }
+  | { k: 'badge'; board: string; from: Pt }
 
 const SNAP = 7
 const GRID = 10
 const CURSORS: Record<Handle, string> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize' }
-const ACCENT = { papel: '#12735a', planta: '#8fe0c6' }
-const GUIDE = { papel: '#d43d5e', planta: '#ff8fa3' }
+const ACCENT = { perola: '#4a5161', noite: '#d7dbe6' }
+const GUIDE = { perola: '#a4566b', noite: '#e3a3b1' }
 
 export class Board {
   private mode: Mode | null = null
@@ -83,8 +85,8 @@ export class Board {
     const s = get(), c = cameraOf(s), d = devicePixelRatio || 1, list = elementsOf(s)
     const ctx = this.base.getContext('2d')!
     ctx.setTransform(1, 0, 0, 1, 0, 0)
-    ctx.fillStyle = PAPER[s.theme]
-    ctx.fillRect(0, 0, this.base.width, this.base.height)
+    // O papel é o degradê da folha, atrás do quadro.
+    ctx.clearRect(0, 0, this.base.width, this.base.height)
     ctx.setTransform(d, 0, 0, d, 0, 0)
     if (s.grid) this.paintGrid(ctx)
     ctx.setTransform(d * c.z, 0, 0, d * c.z, -c.x * c.z * d, -c.y * c.z * d)
@@ -99,7 +101,7 @@ export class Board {
 
   private blankCache: { src: El; out: El } | null = null
   private blank(e: El): El {
-    if (this.blankCache?.src !== e) this.blankCache = { src: e, out: { ...e, text: e.type === 'shape' && e.kind === 'table' ? '' : '' } as El }
+    if (this.blankCache?.src !== e) this.blankCache = { src: e, out: { ...e, text: '' } as El }
     return this.blankCache.out
   }
 
@@ -107,11 +109,11 @@ export class Board {
     const s = get(), c = cameraOf(s)
     let step = 20
     while (step * c.z < 14) step *= 5
-    const g = step * c.z, dark = s.theme === 'planta'
+    const g = step * c.z, dark = s.theme === 'noite'
     const x0 = Math.floor(c.x / step), y0 = Math.floor(c.y / step)
     for (let i = x0; (i * step - c.x) * c.z < viewport.w; i++) for (let j = y0; (j * step - c.y) * c.z < viewport.h; j++) {
       const major = i % 5 === 0 && j % 5 === 0
-      ctx.fillStyle = dark ? (major ? '#4b7393' : '#2b4d69') : major ? '#a9bbb0' : '#d5ded8'
+      ctx.fillStyle = dark ? (major ? '#535866' : '#30343e') : major ? '#a9adb8' : '#d3d5dc'
       const r = major ? 1.9 : Math.min(1.5, g / 12)
       ctx.fillRect(Math.round((i * step - c.x) * c.z - r / 2), Math.round((j * step - c.y) * c.z - r / 2), r, r)
     }
@@ -182,6 +184,25 @@ export class Board {
       }
     }
 
+    if (s.tool === 'select' && !this.mode) for (const b of this.badges()) {
+      const p = S(b.p), near = !!this.hover && dist(this.hover, p) < 13
+      ctx.save()
+      ctx.lineWidth = 1.25; ctx.lineCap = ctx.lineJoin = 'round'
+      dot(p, near ? 12 : 10, near ? accent : paper)
+      ctx.strokeStyle = near ? paper : accent; ctx.lineWidth = 1.6
+      ctx.beginPath(); ctx.moveTo(p.x - 3.2, p.y + 3.2); ctx.lineTo(p.x + 3.2, p.y - 3.2); ctx.moveTo(p.x - 1.4, p.y - 3.4); ctx.lineTo(p.x + 3.4, p.y - 3.4); ctx.lineTo(p.x + 3.4, p.y + 1.4); ctx.stroke()
+      if (near) {
+        const name = boardCard(b.board)?.name ?? 'Board não encontrado'
+        ctx.font = `12px ${FONTS.titulo.css}`
+        const w = ctx.measureText(name).width + 20
+        ctx.fillStyle = accent
+        ctx.beginPath(); ctx.roundRect(p.x - w / 2, p.y - 42, w, 24, 7); ctx.fill()
+        ctx.fillStyle = paper; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+        ctx.fillText(name, p.x, p.y - 29.5)
+      }
+      ctx.restore()
+    }
+
     ctx.strokeStyle = guide
     ctx.lineWidth = 1
     for (const g of this.guides) poly([g.a, g.b], false)
@@ -228,12 +249,24 @@ export class Board {
     return rotate({ x: e.x + e.w + off, y: e.y - off }, center(e), e.angle)
   }
 
+  /** Botões que levam a outro board: um em cada portal ou elemento ligado. */
+  private badges(): { p: Pt; board: string }[] {
+    if (camera().z < 0.25 || get().editing) return []
+    const list = elements(), scene = Scene.of(list), out: { p: Pt; board: string }[] = []
+    for (const e of list) {
+      const board = targetOf(e)
+      if (!board) continue
+      if (e.type === 'link') { const m = scene.link(e).mid; out.push({ board, p: { x: m.x, y: m.y - 22 / camera().z } }) } else { const r = boxBounds(e); out.push({ board, p: { x: r.x + r.w, y: r.y } }) }
+    }
+    return out
+  }
+
   /** Bolinhas de conexão rápida: clicar cria uma forma ligada, arrastar cria uma seta. */
-  private dots(): { p: Pt; dir: Dir; el: ShapeEl }[] {
+  private dots(): { p: Pt; dir: Dir; el: BoxEl }[] {
     const [e, more] = selected()
-    if (!e || more || e.type !== 'shape' || e.kind === 'boundary' || e.locked || e.angle) return []
+    if (!e || more || !['shape', 'icon', 'board'].includes(e.type) || e.type === 'link' || (e.type === 'shape' && e.kind === 'boundary') || e.locked || e.angle) return []
     const off = 24 / camera().z, c = center(e)
-    const below = SHAPES[e.kind].below && e.text ? Scene.of(elements()).visual(e) : e
+    const below = 'text' in e && e.text && labelBelow(e) ? Scene.of(elements()).visual(e) : e
     return [
       { dir: 'n', el: e, p: { x: c.x, y: e.y - off } }, { dir: 's', el: e, p: { x: c.x, y: below.y + below.h + off } },
       { dir: 'e', el: e, p: { x: e.x + e.w + off, y: c.y } }, { dir: 'w', el: e, p: { x: e.x - off, y: c.y } },
@@ -287,7 +320,7 @@ export class Board {
     this.bind = null
     if (e.ctrlKey) return p
     const z = camera().z
-    let el = Scene.of(elements()).at(p, 10 / z, (x) => x.type === 'shape' || x.type === 'text' || x.type === 'image') as BoxEl | null
+    let el = Scene.of(elements()).at(p, 10 / z, (x) => x.type !== 'link' && x.type !== 'draw') as BoxEl | null
     if (!el || el.id === not) return p
     const near = SIDES.map((v) => ({ v, p: anchorPoint(el, v.u, v.v) })).find((a) => dist(a.p, p) < 13 / z)
     this.bind = { el, at: near?.p ?? null }
@@ -350,6 +383,8 @@ export class Board {
 
     // Seleção
     const picks = selected(), near = (q: Pt | null | undefined, r: number) => !!q && dist(q, p) <= r / z
+    const badge = this.badges().reverse().find((b) => near(b.p, 12))
+    if (badge) { this.start(e, { k: 'badge', board: badge.board, from: sp }); return }
     if (picks.length && !e.shiftKey) {
       if (near(this.rotateHandle(), 11) && !picks[0].locked) { beginGesture(); this.start(e, { k: 'rotate', el: picks[0] as BoxEl }); return }
       const h = this.handles().find((x) => near(x.p, 8))
@@ -535,7 +570,7 @@ export class Board {
     if (h.includes('n')) y0 = Math.min(q.y, y1 - 8)
     if (h.includes('s')) y1 = Math.max(q.y, y0 + 8)
     const corner = h.length === 2
-    const keep = corner && (e.shiftKey || !solo || solo.type === 'text' || (solo.type === 'image' && !e.altKey))
+    const keep = corner && (e.shiftKey || !solo || solo.type === 'text' || ((solo.type === 'image' || solo.type === 'icon') && !e.altKey))
     if (keep) {
       const k = Math.max((x1 - x0) / box.w, (y1 - y0) / box.h)
       if (h.includes('w')) x0 = x1 - box.w * k; else x1 = x0 + box.w * k
@@ -594,7 +629,7 @@ export class Board {
       case 'link': {
         const l = elements().find((x) => x.id === m.id) as LinkEl
         if (m.fresh && dist(m.from, p) * z < 6) {
-          if (m.dot) {
+          if (m.dot && m.dot.el.type !== 'board') {
             const next = this.sprout(m.dot.el, m.dot.dir)
             change((els) => [...els.map((x) => (x.id === l.id ? { ...l, a: { ...l.a, u: undefined, v: undefined }, b: { x: next.x, y: next.y, id: next.id } } : x)), next])
             endGesture()
@@ -608,13 +643,14 @@ export class Board {
       }
       case 'draw': endGesture(); break
       case 'erase': if (m.ids.size) remove([...m.ids]); break
+      case 'badge': if (dist(m.from, this.local(e)) < 6) void openBoard(m.board); break
     }
     this.cursor(e)
     this.draw()
   }
 
   private cancel = () => {
-    if (this.mode && this.mode.k !== 'pan' && this.mode.k !== 'marquee' && this.mode.k !== 'erase') cancelGesture()
+    if (this.mode && this.mode.k !== 'pan' && this.mode.k !== 'marquee' && this.mode.k !== 'erase' && this.mode.k !== 'badge') cancelGesture()
     this.mode = null; this.guides = []; this.bind = null
     this.cursor(); this.draw()
   }
@@ -625,6 +661,7 @@ export class Board {
     if (get().tool !== 'select') return
     const p = toWorld(this.local(e)), hit = Scene.of(elements()).at(p, 6 / camera().z, (x) => !x.locked)
     if (!hit) { this.newText(p); return }
+    if (hit.type === 'board') { void openBoard(hit.board); return }
     if (hit.type === 'draw' || hit.type === 'image') { set({ selection: [hit.id] }); return }
     if (hit.type === 'shape' && hit.kind === 'boundary' && Scene.of(elements()).hit(hit, p, 0) === 0) return
     set({ selection: [hit.id], editing: hit.id })
@@ -660,7 +697,8 @@ export class Board {
     else if (e && !m) {
       const p = toWorld(this.local(e)), z = camera().z, near = (q: Pt | null, r: number) => !!q && dist(q, p) <= r / z
       const h = this.handles().find((x) => near(x.p, 8)), picks = selected()
-      if (near(this.rotateHandle(), 11)) c = 'grab'
+      if (this.badges().some((b) => near(b.p, 12))) c = 'pointer'
+      else if (near(this.rotateHandle(), 11)) c = 'grab'
       else if (h) c = CURSORS[h.h]
       else if (this.dots().some((d) => near(d.p, 12))) c = 'pointer'
       else if (picks.length === 1 && picks[0].type === 'link' && this.vias(picks[0]).some((v) => near(v.p, 9))) c = 'pointer'
@@ -689,10 +727,10 @@ export class Board {
   }
 
   /** Cria uma forma igual, ao lado, procurando um lugar livre. */
-  private sprout(el: BoxEl, dir: Dir): ShapeEl {
+  private sprout(el: BoxEl, dir: Dir): BoxEl {
     const v = VEC[dir], gap = v.x ? 90 : 70, side = v.x ? { x: 0, y: 1 } : { x: 1, y: 0 }
     const list = elements().filter((x) => isBox(x) && !(x.type === 'shape' && x.kind === 'boundary')) as BoxEl[]
-    const base = { ...(el as ShapeEl), id: uid(), seed: newSeed(), text: '', group: undefined }
+    const base = { ...el, id: uid(), seed: newSeed(), text: '', group: undefined, goto: undefined } as BoxEl
     for (let i = 0; i < 12; i++) {
       const k = Math.ceil(i / 2) * (i % 2 ? 1 : -1)
       const at = {

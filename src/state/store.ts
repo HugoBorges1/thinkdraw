@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { BoardInfo, LibItem, LibraryState } from '../../electron/api'
 import { boxBounds, isBox, Scene } from '../core/scene'
 import { center, contains, corners, rectOf, union } from '../core/geometry'
 import { arrange, type Flow } from '../core/layout'
@@ -9,10 +10,26 @@ import type { El, Head, Page, Pt, Rect, Route, ShapeKind, Style } from '../core/
 export type Tool = 'select' | 'hand' | 'shape' | 'text' | 'link' | 'line' | 'draw' | 'eraser'
 export interface Camera { x: number; y: number; z: number }
 export type Dialog = null | 'comandos' | 'texto' | 'exportar' | 'atalhos'
+export type Drawer = null | 'formas' | 'icones'
+/** Documento aberto. Com `library`, é um board da pasta de boards e se salva sozinho. */
+export interface Current { id: string; name: string; folder: string; library: boolean; stored: boolean }
+export interface Ask { title: string; label: string; value: string; ok: string; run: (value: string) => void }
+export interface Pick { title: string; hint: string; without: string[]; run: (board: BoardInfo) => void }
+/** Filtro da tela inicial. Coleções usam o próprio nome em `folder`. */
+export interface HomeView { tab: 'todos' | 'favoritos' | 'colecao' | 'mapa'; folder: string; q: string; sort: 'modificado' | 'nome' | 'criado' }
 interface Snapshot { pages: Page[]; page: string; selection: string[] }
 export interface LinkStyle { route: Route; headA: Head; headB: Head }
 
 export interface State {
+  view: 'home' | 'board'
+  home: HomeView
+  doc: Current
+  /** Boards percorridos até aqui, para voltar pelo caminho. */
+  trail: { id: string; name: string }[]
+  lib: LibraryState | null
+  icons: LibItem[]
+  ask: Ask | null
+  pick: Pick | null
   pages: Page[]
   page: string
   selection: string[]
@@ -31,15 +48,17 @@ export interface State {
   snap: boolean
   editing: string | null
   dialog: Dialog
-  library: boolean
+  drawer: Drawer
   toast: { text: string; bad?: boolean; id: number } | null
 }
 
 const doc = newDoc()
+export const blankDoc = (over: Partial<Current> = {}): Current => ({ id: uid(), name: 'Sem título', folder: '', library: true, stored: false, ...over })
 export const useApp = create<State>(() => ({
+  view: 'home', home: { tab: 'todos', folder: '', q: '', sort: 'modificado' }, doc: blankDoc(), trail: [], lib: null, icons: [], ask: null, pick: null,
   pages: doc.pages, page: doc.pages[0].id, selection: [], past: [], future: [], saved: doc.pages, path: null,
   tool: 'select', shape: 'rounded', toolLock: false, style: BASE_STYLE, link: { route: 'ortho', headA: 'none', headB: 'arrow' },
-  cameras: {}, theme: 'papel', grid: true, snap: true, editing: null, dialog: null, library: true, toast: null,
+  cameras: {}, theme: 'perola', grid: true, snap: true, editing: null, dialog: null, drawer: 'formas', toast: null,
 }))
 export const get = useApp.getState
 export const set = useApp.setState
@@ -273,9 +292,9 @@ export function movePage(id: string, to: number) {
 }
 export const goToPage = (id: string) => set({ page: id, selection: [], editing: null })
 
-export function loadPages(pages: Page[], path: string | null, dirty = false) {
+export function loadPages(pages: Page[], doc: Current, path: string | null = null, dirty = false) {
   gesture = null; lastMerge = null
-  set({ pages, page: pages[0].id, saved: dirty ? [] : pages, path, past: [], future: [], selection: [], editing: null, cameras: {}, tool: 'select', dialog: null })
+  set({ pages, page: pages[0].id, saved: dirty ? [] : pages, doc, path, past: [], future: [], selection: [], editing: null, cameras: {}, tool: 'select', dialog: null, view: 'board' })
 }
 
 // ---- Câmera ----------------------------------------------------------------
@@ -289,14 +308,36 @@ export function zoomAt(z: number, at: Pt = { x: viewport.w / 2, y: viewport.h / 
   const c = camera(), w = toWorld(at, c), nz = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z))
   setCamera({ z: nz, x: w.x - at.x / nz, y: w.y - at.y / nz })
 }
-export function fitView(list: El[] = elements(), max = 1.25) {
+let glide = 0
+/** Leva a câmera até lá com um movimento curto. Qualquer gesto do usuário interrompe. */
+export function moveCamera(to: Camera) {
+  cancelAnimationFrame(glide)
+  const from = camera(), page = get().page
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) { setCamera(to); return }
+  let start = 0, last = from
+  const step = (now: number) => {
+    start ||= now
+    if (get().page !== page || (last !== from && camera() !== last)) return
+    const t = Math.min(1, (now - start) / 320), k = 1 - (1 - t) ** 3
+    const z = from.z * (to.z / from.z) ** k
+    // Interpola o centro da tela, para o desenho não balançar enquanto o zoom muda.
+    const mid = (c: Camera) => ({ x: c.x + viewport.w / 2 / c.z, y: c.y + viewport.h / 2 / c.z }), a = mid(from), b = mid(to)
+    last = t === 1 ? to : { z, x: a.x + (b.x - a.x) * k - viewport.w / 2 / z, y: a.y + (b.y - a.y) * k - viewport.h / 2 / z }
+    setCamera(last)
+    if (t < 1) glide = requestAnimationFrame(step)
+  }
+  glide = requestAnimationFrame(step)
+}
+export function fitView(list: El[] = elements(), max = 1.25, smooth = true) {
   if (!list.length) { setCamera(HOME); return }
   const scene = Scene.of(elements())
   const r = rectOf(list.flatMap((e) => corners(scene.map.has(e.id) ? scene.visual(e) : Scene.of(list).visual(e))))
-  const s = get(), left = s.library ? 262 : 16, right = s.selection.length ? 268 : 16, top = 16, bottom = 16
+  const s = get(), left = s.drawer ? 262 : 16, right = s.selection.length ? 268 : 16, top = 16, bottom = 16
   const w = Math.max(200, viewport.w - left - right), h = Math.max(200, viewport.h - top - bottom)
   const z = Math.min(max, Math.max(MIN_ZOOM, Math.min(w / (r.w + 60), h / (r.h + 60))))
-  setCamera({ z, x: r.x + r.w / 2 - (left + w / 2) / z, y: r.y + r.h / 2 - (top + h / 2) / z })
+  const to = { z, x: r.x + r.w / 2 - (left + w / 2) / z, y: r.y + r.h / 2 - (top + h / 2) / z }
+  if (smooth) moveCamera(to)
+  else setCamera(to)
 }
 export const viewCenter = () => toWorld({ x: viewport.w / 2, y: viewport.h / 2 })
 

@@ -1,122 +1,194 @@
-import { ChevronDown, ChevronLeft, Eraser, Grid3x3, Hand, Magnet, Maximize, Minus, Moon, MousePointer2, MoveUpRight, Pencil, Plus, Redo2, Search, Share, Shapes, Slash, Sun, Type, Undo2, Workflow } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Blocks, ChevronDown, ChevronLeft, Eraser, Grid3x3, Hand, Magnet, Maximize, Minus, Moon, MousePointer2, MoveUpRight, Pencil, Plus, Redo2, Search, Share, Shapes, Slash, Sun, Type, Undo2, Waypoints, Workflow } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { BoardInfo } from '../../electron/api'
 import { act, handleKey, setTheme } from '../actions'
-import { bridge } from '../bridge'
+import { askRename, openBoard } from '../boards'
+import { neighbours } from '../core/graph'
 import { SHAPES } from '../core/shapes'
-import { toSvg } from '../core/svg'
-import { TEMPLATES } from '../core/templates'
 import type { ShapeKind } from '../core/types'
-import { docName, dropFiles, openRecent } from '../files'
+import { dropFiles } from '../files'
+import { importWeb, place } from '../icons'
 import { addPage, cameraOf, duplicatePage, elementsOf, fitView, get, goToPage, insert, isDirty, movePage, removePage, renamePage, select, set, toWorld, useApp, viewport, type Tool } from '../state/store'
 import { Board, typing } from './board'
 import { Dialogs } from './Dialogs'
 import { Editor } from './Editor'
+import { Home } from './Home'
+import { ICON_DRAG, IconPanel, WEB_DRAG } from './IconPanel'
 import { Inspector } from './Inspector'
-import { IconButton, Menu, ShapeIcon, type MenuState } from './parts'
+import { IconButton, Menu, ShapeIcon, Templates, Thumb, type MenuState } from './parts'
 
 const DRAG = 'application/x-prancheta-forma'
 
 export function App() {
-  const root = useRef<HTMLDivElement>(null), base = useRef<HTMLCanvasElement>(null), top = useRef<HTMLCanvasElement>(null), board = useRef<Board | null>(null)
+  const view = useApp((s) => s.view), toast = useApp((s) => s.toast)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
-  const toast = useApp((s) => s.toast)
-
   useEffect(() => {
-    const b = (board.current = new Board(root.current!, base.current!, top.current!))
-    b.onMenu = ({ x, y }) => setMenu({
-      x, y, items: get().selection.length
-        ? ['editar-texto', null, 'recortar', 'copiar', 'colar', 'duplicar', 'copiar-png', null, 'copiar-estilo', 'colar-estilo', null, 'frente', 'avancar', 'recuar', 'fundo', null, 'agrupar', 'desagrupar', 'bloquear', null, 'apagar']
-        : ['colar', 'tudo', null, 'organizar-lr', 'organizar-tb', null, 'ver-tudo', 'malha', 'encaixe', 'tema', null, 'copiar-png', 'exportar'],
-    })
+    // Com a janela em segundo plano, a névoa para e não gasta nada.
+    const awake = () => { document.documentElement.dataset.awake = String(document.hasFocus()) }
     const key = (e: KeyboardEvent) => {
-      if (typing(e) || get().dialog || e.defaultPrevented) return
-      if (e.key === 'Escape') {
-        if (b.abort()) return
-        const s = get()
-        if (s.tool !== 'select') set({ tool: 'select' })
-        else if (s.selection.length) select([])
-        return
-      }
-      if (b.busy) return
-      const onButton = (e.target as HTMLElement)?.closest?.('button, input')
-      if (onButton && (e.key === 'Enter' || e.key.startsWith('Arrow'))) return
+      const s = get()
+      if (s.view !== 'home' || typing(e) || s.dialog || s.ask || s.pick || e.defaultPrevented) return
       if (handleKey(e)) e.preventDefault()
     }
-    addEventListener('keydown', key)
-    return () => { removeEventListener('keydown', key); b.destroy() }
+    awake()
+    addEventListener('focus', awake); addEventListener('blur', awake); addEventListener('keydown', key)
+    return () => { removeEventListener('focus', awake); removeEventListener('blur', awake); removeEventListener('keydown', key) }
   }, [])
-
-  const point = (e: React.DragEvent) => toWorld({ x: e.clientX - viewport.x, y: e.clientY - viewport.y })
   return (
-    <div className="app">
+    <div className={`app ${view}`}>
       <TitleBar openMenu={setMenu} />
-      <main>
-        <Rail />
-        <div className="stage" ref={root}
-          onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }}
-          onDrop={(e) => {
-            e.preventDefault()
-            const kind = e.dataTransfer.getData(DRAG) as ShapeKind
-            if (kind in SHAPES) board.current!.place(kind, point(e))
-            else if (e.dataTransfer.files.length) void dropFiles([...e.dataTransfer.files], point(e))
-          }}>
-          <canvas ref={base} /><canvas ref={top} aria-label="Quadro de desenho" />
-          <Editor />
-          <Welcome />
-          <Library />
-          <Inspector />
-          {toast && <div className={`toast ${toast.bad ? 'bad' : ''}`} role="status" key={toast.id}>{toast.text}</div>}
-        </div>
-      </main>
-      <Footer openMenu={setMenu} />
+      {view === 'home' ? <Home openMenu={setMenu} /> : <Workspace openMenu={setMenu} />}
+      {toast && <div className={`toast ${toast.bad ? 'bad' : ''}`} role="status" key={toast.id}>{toast.text}</div>}
       {menu && <Menu menu={menu} close={closeMenu} />}
       <Dialogs />
     </div>
   )
 }
 
+function Workspace({ openMenu }: { openMenu: (m: MenuState) => void }) {
+  const root = useRef<HTMLDivElement>(null), base = useRef<HTMLCanvasElement>(null), top = useRef<HTMLCanvasElement>(null), board = useRef<Board | null>(null)
+  // Antes da pintura, para a troca de tela já encontrar o quadro desenhado.
+  useLayoutEffect(() => {
+    const b = (board.current = new Board(root.current!, base.current!, top.current!))
+    b.onMenu = ({ x, y }) => openMenu({
+      x, y, items: get().selection.length
+        ? ['editar-texto', 'seguir', 'ligar', 'desligar', null, 'recortar', 'copiar', 'colar', 'duplicar', 'copiar-png', 'guardar-selecao', null, 'copiar-estilo', 'colar-estilo', null, 'frente', 'avancar', 'recuar', 'fundo', null, 'agrupar', 'desagrupar', 'bloquear', null, 'apagar']
+        : ['colar', 'tudo', null, 'portal', 'organizar-lr', 'organizar-tb', null, 'ver-tudo', 'malha', 'encaixe', 'tema', null, 'copiar-png', 'creditos', 'exportar'],
+    })
+    const key = (e: KeyboardEvent) => {
+      const s = get()
+      if (typing(e) || s.dialog || s.ask || s.pick || e.defaultPrevented) return
+      if (e.key === 'Escape') {
+        if (b.abort()) return
+        if (s.tool !== 'select') set({ tool: 'select' })
+        else if (s.selection.length) select([])
+        return
+      }
+      if (b.busy) return
+      const onButton = (e.target as HTMLElement)?.closest?.('button, input')
+      if (onButton && ((e.key === 'Enter' && !e.ctrlKey) || e.key.startsWith('Arrow'))) return
+      if (handleKey(e)) e.preventDefault()
+    }
+    addEventListener('keydown', key)
+    return () => { removeEventListener('keydown', key); b.destroy() }
+  }, [openMenu])
+
+  const point = (e: React.DragEvent) => toWorld({ x: e.clientX - viewport.x, y: e.clientY - viewport.y })
+  const drop = (e: React.DragEvent) => {
+    e.preventDefault()
+    const at = point(e), kind = e.dataTransfer.getData(DRAG) as ShapeKind, icon = e.dataTransfer.getData(ICON_DRAG), web = e.dataTransfer.getData(WEB_DRAG)
+    if (kind in SHAPES) board.current!.place(kind, at)
+    else if (icon) { const i = get().icons.find((x) => x.id === icon); if (i) place(i, at) } else if (web) void importWeb(JSON.parse(web)).then((i) => i && place(i, at))
+    else if (e.dataTransfer.files.length) void dropFiles([...e.dataTransfer.files], at)
+  }
+  return (
+    <>
+      <main>
+        <Rail />
+        <div className="stage" ref={root} onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }} onDrop={drop}>
+          <canvas ref={base} /><canvas ref={top} aria-label="Quadro de desenho" />
+          <Editor />
+          <Welcome />
+          <Library openMenu={openMenu} />
+          <Inspector />
+        </div>
+      </main>
+      <Footer openMenu={openMenu} />
+    </>
+  )
+}
+
 /** Esquadro com uma curva à mão: o técnico e o rascunho na mesma marca. */
 export const Mark = () => (
-  <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden>
+  <svg width="20" height="20" viewBox="0 0 22 22" fill="none" aria-hidden>
     <path d="M3 2.5V19H19.5Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /><path d="M7 12V15H10Z" fill="currentColor" />
-    <path d="M10 5.5C12 2 14.5 3 14 5.5C13.5 8 16.5 9 19 5.5" stroke="var(--carmim)" strokeWidth="2" strokeLinecap="round" />
+    <path d="M10 5.5C12 2 14.5 3 14 5.5C13.5 8 16.5 9 19 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
   </svg>
 )
 
 function TitleBar({ openMenu }: { openMenu: (m: MenuState) => void }) {
-  const path = useApp((s) => s.path), dirty = useApp(isDirty), theme = useApp((s) => s.theme)
-  const open = async (e: React.MouseEvent) => {
-    const r = e.currentTarget.getBoundingClientRect(), rec = await bridge.recents().catch(() => [])
-    openMenu({
-      x: r.left, y: r.bottom + 4, items: ['novo', 'abrir', 'salvar', 'salvar-como', null, 'exportar', 'copiar-png', null, 'diagrama', 'organizar-lr', 'organizar-tb', null, 'atalhos'],
-      extra: rec.filter((f) => f.path !== path).slice(0, 5).map((f) => ({ nome: `Abrir ${f.name}`, run: () => void openRecent(f.path) })),
-    })
-  }
+  const view = useApp((s) => s.view), theme = useApp((s) => s.theme)
+  const themes = <IconButton label={theme === 'perola' ? 'Mudar para noite' : 'Mudar para pérola'} keys="Shift+D" onClick={() => setTheme(theme === 'perola' ? 'noite' : 'perola')}>{theme === 'perola' ? <Moon size={16} /> : <Sun size={16} />}</IconButton>
+  if (view === 'home') return <header className="titlebar"><span className="brand still"><Mark />Prancheta</span><span /><span /><div className="actions">{themes}</div></header>
   return (
     <header className="titlebar">
-      <button type="button" className="brand" aria-haspopup="menu" onClick={(e) => void open(e)}><Mark /><span>Prancheta</span><ChevronDown size={14} /></button>
-      <span className="docname">{docName(path)}{dirty && <em> (não salvo)</em>}</span>
-      <button type="button" className="search" onClick={act.comandos.run}><Search size={15} /><span>Buscar comandos e textos</span><kbd>Ctrl+K</kbd></button>
+      <Trail openMenu={openMenu} />
+      <span />
+      <button type="button" className="search" onClick={act.comandos.run}><Search size={14} /><span>Buscar</span><kbd>Ctrl+K</kbd></button>
       <div className="actions">
-        <IconButton label={theme === 'papel' ? 'Mudar para planta azul' : 'Mudar para papel'} keys="Shift+D" onClick={() => setTheme(theme === 'papel' ? 'planta' : 'papel')}>{theme === 'papel' ? <Moon size={17} /> : <Sun size={17} />}</IconButton>
-        <button type="button" className="ghost" onClick={act.diagrama.run} title="Diagrama por texto  (Ctrl+M)"><Workflow size={16} /><span>Diagrama por texto</span></button>
-        <button type="button" className="primary" onClick={act.exportar.run} title="Exportar  (Ctrl+E)"><Share size={15} /><span>Exportar</span></button>
+        {themes}
+        <Ties />
+        <button type="button" className="primary" onClick={act.exportar.run} title="Exportar  (Ctrl+E)"><Share size={14} /><span>Exportar</span></button>
       </div>
     </header>
   )
 }
 
+/** Caminho até aqui: início, boards percorridos e o nome do atual. */
+function Trail({ openMenu }: { openMenu: (m: MenuState) => void }) {
+  const doc = useApp((s) => s.doc), trail = useApp((s) => s.trail), dirty = useApp(isDirty)
+  const open = (e: React.MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    openMenu({
+      x: r.left, y: r.bottom + 4, items: ['novo', 'abrir', 'salvar', 'salvar-como', ...(doc.library ? [] : ['guardar']), null, 'portal', 'mapa', null, 'diagrama', 'organizar-lr', 'organizar-tb', null, 'exportar', 'copiar-png', 'creditos', null, 'atalhos'],
+      extra: doc.library ? [{ nome: 'Renomear…', run: () => askRename(doc.id, doc.name) }] : [],
+    })
+  }
+  return (
+    <nav className="trail" aria-label="Caminho">
+      <button type="button" className="brand" title="Meus boards  (Ctrl+H)" aria-label="Meus boards" onClick={act.inicio.run}><Mark /></button>
+      {trail.slice(-2).map((t) => <span key={t.id}><button type="button" className="step" onClick={() => void openBoard(t.id)}>{t.name}</button><i>/</i></span>)}
+      <button type="button" className="docname" aria-haspopup="menu" onClick={open}><span>{doc.name}</span><ChevronDown size={13} /></button>
+      {!doc.library && <em className="state">{dirty ? 'não salvo' : 'arquivo avulso'}</em>}
+    </nav>
+  )
+}
+
+/** Boards ligados a este, em qualquer direção. */
+function Ties() {
+  const lib = useApp((s) => s.lib), doc = useApp((s) => s.doc), [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const out = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }, esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false) } }
+    addEventListener('pointerdown', out, true); addEventListener('keydown', esc, true)
+    return () => { removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc, true) }
+  }, [open])
+  useEffect(() => setOpen(false), [doc.id])
+  if (!lib || !doc.library) return null
+  const n = neighbours(doc.id, lib.boards, lib.meta.relations), total = new Set([...n.to, ...n.from, ...n.made.map((m) => m.board)].map((b) => b.id)).size
+  const row = (b: BoardInfo, note = '') => <button key={b.id + note} type="button" onClick={() => void openBoard(b.id)}><Thumb board={b} /><span>{b.name}</span>{note && <small>{note}</small>}</button>
+  return (
+    <div className="ties-box" ref={box}>
+      <button type="button" className="soft" aria-expanded={open} onClick={() => setOpen(!open)}><Waypoints size={15} /><span>Conexões</span>{total > 0 && <b>{total}</b>}</button>
+      {open && (
+        <div className="popover" role="dialog" aria-label="Conexões deste board">
+          {n.to.length > 0 && <section><h2>Daqui para</h2>{n.to.map((b) => row(b))}</section>}
+          {n.from.length > 0 && <section><h2>Chegam aqui</h2>{n.from.map((b) => row(b))}</section>}
+          {n.made.length > 0 && <section><h2>Ligados no mapa</h2>{n.made.map((m) => row(m.board, m.relation.text || ' '))}</section>}
+          {!total && <p className="hint">Este board ainda não tem conexões. Coloque um portal no desenho ou ligue os dois no mapa.</p>}
+          <footer>
+            <button type="button" className="soft" onClick={() => { setOpen(false); act.portal.run() }}>Colocar portal</button>
+            <button type="button" className="soft" onClick={() => { setOpen(false); act.mapa.run() }}>Abrir mapa</button>
+          </footer>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const TOOLS: [Tool, string, typeof Hand][] = [['select', 'selecionar', MousePointer2], ['hand', 'mover-tela', Hand], ['link', 'seta', MoveUpRight], ['line', 'linha', Slash], ['draw', 'lapis', Pencil], ['text', 'texto', Type], ['eraser', 'borracha', Eraser]]
 function Rail() {
-  const tool = useApp((s) => s.tool), shape = useApp((s) => s.shape), library = useApp((s) => s.library), past = useApp((s) => s.past.length), future = useApp((s) => s.future.length)
+  const tool = useApp((s) => s.tool), shape = useApp((s) => s.shape), drawer = useApp((s) => s.drawer), past = useApp((s) => s.past.length), future = useApp((s) => s.future.length)
   return (
     <nav className="rail" aria-label="Ferramentas">
-      <IconButton label={act.biblioteca.nome} keys="S" active={library} onClick={act.biblioteca.run}><Shapes size={19} /></IconButton>
+      <IconButton label="Formas" keys="S" active={drawer === 'formas'} className="drawer-btn" onClick={act.biblioteca.run}><Shapes size={18} /></IconButton>
+      <IconButton label="Ícones" keys="I" active={drawer === 'icones'} className="drawer-btn" onClick={act.icones.run}><Blocks size={18} /></IconButton>
+      <IconButton label="Diagrama por texto" keys="Ctrl+M" onClick={act.diagrama.run}><Workflow size={18} /></IconButton>
       <hr />
-      {TOOLS.slice(0, 2).map(([t, id, Icon]) => <IconButton key={t} label={act[id].nome} keys={act[id].keys![0]} active={tool === t} onClick={act[id].run}><Icon size={19} /></IconButton>)}
+      {TOOLS.slice(0, 2).map(([t, id, Icon]) => <IconButton key={t} label={act[id].nome} keys={act[id].keys![0]} active={tool === t} onClick={act[id].run}><Icon size={18} /></IconButton>)}
       <IconButton label={SHAPES[shape].nome} active={tool === 'shape'} onClick={() => act[`forma-${shape}`].run()}><ShapeIcon kind={shape} size={22} /></IconButton>
-      {TOOLS.slice(2).map(([t, id, Icon]) => <IconButton key={t} label={act[id].nome} keys={act[id].keys![0]} active={tool === t} onClick={act[id].run}><Icon size={19} /></IconButton>)}
+      {TOOLS.slice(2).map(([t, id, Icon]) => <IconButton key={t} label={act[id].nome} keys={act[id].keys![0]} active={tool === t} onClick={act[id].run}><Icon size={18} /></IconButton>)}
       <span className="grow" />
       <IconButton label="Desfazer" keys="Ctrl+Z" disabled={!past} onClick={act.desfazer.run}><Undo2 size={18} /></IconButton>
       <IconButton label="Refazer" keys="Ctrl+Y" disabled={!future} onClick={act.refazer.run}><Redo2 size={18} /></IconButton>
@@ -125,13 +197,21 @@ function Rail() {
 }
 
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-function Library() {
-  const open = useApp((s) => s.library), tool = useApp((s) => s.tool), shape = useApp((s) => s.shape), [q, setQ] = useState('')
+function Library({ openMenu }: { openMenu: (m: MenuState) => void }) {
+  const open = useApp((s) => s.drawer), tool = useApp((s) => s.tool), shape = useApp((s) => s.shape), [q, setQ] = useState('')
   if (!open) return null
   const found = (Object.keys(SHAPES) as ShapeKind[]).filter((k) => plain(`${SHAPES[k].nome} ${SHAPES[k].busca ?? ''}`).includes(plain(q.trim())))
+  const head = (
+    <div className="lib-tabs">
+      <div role="tablist"><button type="button" role="tab" aria-selected={open === 'formas'} onClick={() => set({ drawer: 'formas' })}>Formas</button><button type="button" role="tab" aria-selected={open === 'icones'} onClick={() => set({ drawer: 'icones' })}>Ícones</button></div>
+      <IconButton label="Fechar painel" onClick={() => set({ drawer: null })}><ChevronLeft size={16} /></IconButton>
+    </div>
+  )
+  if (open === 'icones') return <aside className="panel library" aria-label="Ícones">{head}<IconPanel openMenu={openMenu} /></aside>
   return (
     <aside className="panel library" aria-label="Formas">
-      <div className="lib-head"><input type="search" placeholder="Buscar forma" aria-label="Buscar forma" value={q} onChange={(e) => setQ(e.target.value)} /><IconButton label="Ocultar formas" keys="S" onClick={act.biblioteca.run}><ChevronLeft size={17} /></IconButton></div>
+      {head}
+      <label className="find"><Search size={15} /><input type="search" placeholder="Buscar forma" aria-label="Buscar forma" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <div className="lib-list">
         {(['Básicas', 'Fluxo', 'Arquitetura'] as const).map((g) => {
           const list = found.filter((k) => SHAPES[k].grupo === g)
@@ -152,20 +232,13 @@ function Library() {
 }
 
 function Welcome() {
-  const empty = useApp((s) => s.pages.length === 1 && !elementsOf(s).length && s.tool === 'select' && !s.editing), theme = useApp((s) => s.theme)
-  const cards = useMemo(() => TEMPLATES.map((t) => ({ ...t, svg: `data:image/svg+xml;utf8,${encodeURIComponent(toSvg(t.make(), { theme, background: false, margin: 10 }).svg)}` })), [theme])
+  const empty = useApp((s) => s.pages.length === 1 && !elementsOf(s).length && s.tool === 'select' && !s.editing)
   if (!empty) return null
   return (
     <div className="welcome">
       <h1>O que vamos desenhar?</h1>
       <p>Escolha uma forma ao lado, dê um duplo clique para escrever ou comece por um modelo.</p>
-      <div className="templates">
-        {cards.map((t) => (
-          <button key={t.id} type="button" onClick={() => { insert(t.make(), false); fitView() }}>
-            <span className="thumb"><img src={t.svg} alt="" /></span><strong>{t.nome}</strong><small>{t.descricao}</small>
-          </button>
-        ))}
-      </div>
+      <Templates onPick={(t) => { insert(t.make(), false); fitView() }} />
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { center, corners, cubic, dist, distToPolyline, exitPoint, inflate, inPolygon, inRect, intersects, midpoint, rectOf, rotate } from './geometry'
 import { routeOrtho, VEC, type Dir } from './router'
-import { shapeGeo, SHAPES } from './shapes'
+import { below, shapeGeo, SHAPES } from './shapes'
 import { layoutText } from './text'
 import type { BoxEl, El, End, LinkEl, Pt, Rect } from './types'
 
@@ -23,6 +23,12 @@ const GAP = 5
 const n = (v: number) => Math.round(v * 100) / 100
 
 export const isBox = (e: El | undefined): e is BoxEl => !!e && e.type !== 'link'
+
+/** Texto que fica embaixo do elemento, em coordenadas locais. */
+export function labelBelow(e: BoxEl): Rect | null {
+  if (e.type === 'icon') return below(e.w, e.h)
+  return e.type === 'shape' && SHAPES[e.kind].below ? shapeGeo(e.kind, e.w, e.h).text : null
+}
 
 /** Contorno da forma em coordenadas do quadro. */
 export function outlineOf(e: BoxEl, grow = 0): Pt[] {
@@ -190,7 +196,7 @@ export class Scene {
     const ca = center(ra), cb = center(rb)
     const others: Rect[] = []
     for (const e of this.elements) {
-      if (e.type !== 'shape' || e === A || e === B || e.kind === 'boundary') continue
+      if (e.type === 'link' || e.type === 'draw' || e.type === 'text' || e === A || e === B || (e.type === 'shape' && e.kind === 'boundary')) continue
       const r = boxBounds(e)
       if (intersects(r, zone) && !inRect(ca, r) && !inRect(cb, r)) others.push(r)
     }
@@ -207,8 +213,8 @@ export class Scene {
   /** Área visível, incluindo textos que ficam fora da forma. */
   visual(e: El): Rect {
     const r = this.bounds(e)
-    if (e.type === 'shape' && SHAPES[e.kind].below && e.text) {
-      const t = shapeGeo(e.kind, e.w, e.h).text
+    const t = isBox(e) && 'text' in e && e.text ? labelBelow(e) : null
+    if (t && isBox(e) && 'text' in e) {
       const l = layoutText(e.text, e.font, e.fontSize, t.w)
       return rectOf([...corners(r), ...corners({ x: e.x + e.w / 2 - l.width / 2, y: e.y + t.y, w: l.width, h: l.height })])
     }
@@ -223,22 +229,23 @@ export class Scene {
     }
     if (!inRect(p, inflate(this.visual(e), tol))) return 0
     const c = center(e), q = rotate(p, c, -e.angle)
-    if (e.type === 'text' || e.type === 'image') return inRect(q, inflate(e, 2)) ? 2 : 0
+    const local = { x: q.x - e.x, y: q.y - e.y }
+    const low = 'text' in e && e.text ? labelBelow(e) : null
+    if (low && 'text' in e) {
+      const l = layoutText(e.text, e.font, e.fontSize, low.w)
+      if (inRect(local, { x: e.w / 2 - l.width / 2, y: low.y, w: l.width, h: l.height })) return 2
+    }
+    if (e.type === 'text' || e.type === 'image' || e.type === 'icon' || e.type === 'board') return inRect(q, inflate(e, 2)) ? 2 : 0
     if (e.type === 'draw') {
       const sx = e.w / (e.bw || 1), sy = e.h / (e.bh || 1)
       const line = e.pts.map(([x, y]) => ({ x: e.x + x * sx, y: e.y + y * sy }))
       return distToPolyline(q, line) <= tol + e.width ? 2 : 0
     }
-    const local = { x: q.x - e.x, y: q.y - e.y }
     const geo = shapeGeo(e.kind, e.w, e.h)
     const edge = distToPolyline(local, geo.outline, true) <= tol + e.width / 2
     if (e.kind === 'boundary') {
       const w = layoutText(e.text, e.font, e.fontSize, geo.text.w, true).width
       return edge || (e.text && inRect(local, { ...geo.text, w: w + 6 })) ? 2 : 0
-    }
-    if (SHAPES[e.kind].below && e.text) {
-      const l = layoutText(e.text, e.font, e.fontSize, geo.text.w)
-      if (inRect(local, { x: e.w / 2 - l.width / 2, y: geo.text.y, w: l.width, h: l.height })) return 2
     }
     if (edge) return 2
     return inPolygon(local, geo.outline) ? (e.fill === 'none' && !e.text ? 1 : 2) : 0

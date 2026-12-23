@@ -2,7 +2,8 @@ import { SHAPES } from './shapes'
 import { layoutText, textWidth } from './text'
 import { tableRows, TABLE_PAD } from './display'
 import { shapeGeo } from './shapes'
-import type { Doc, El, End, LinkEl, Page, Pt, ShapeEl, ShapeKind, Style, TextEl } from './types'
+import type { Credit } from '../../electron/api'
+import type { BoardEl, Doc, El, End, IconEl, LinkEl, Page, Pt, ShapeEl, ShapeKind, Style, TextEl } from './types'
 
 export const uid = () => crypto.randomUUID().slice(0, 12)
 export const newSeed = () => 1 + Math.floor(Math.random() * 2 ** 30)
@@ -37,6 +38,15 @@ export function makeLink(a: End, b: End, style: Partial<LinkEl> = {}): LinkEl {
     ...BASE_STYLE, id: uid(), type: 'link', a, b, via: [], route: 'ortho', headA: 'none', headB: 'arrow',
     text: '', x: 0, y: 0, w: 0, h: 0, angle: 0, seed: newSeed(), fontSize: 15, ...style,
   }
+}
+
+export function makeIcon(src: string, at: Pt, size: { w: number; h: number }, style: Partial<IconEl> = {}): IconEl {
+  const k = 72 / Math.max(size.w, size.h, 1), w = size.w * k, h = size.h * k
+  return { ...BASE_STYLE, id: uid(), type: 'icon', src, text: '', x: at.x - w / 2, y: at.y - h / 2, w, h, angle: 0, seed: newSeed(), ...style, fill: 'none' }
+}
+
+export function makeBoard(board: string, name: string, at: Pt, style: Partial<BoardEl> = {}): BoardEl {
+  return { ...BASE_STYLE, id: uid(), type: 'board', board, text: name, x: at.x - 130, y: at.y - 96, w: 260, h: 192, angle: 0, seed: newSeed(), ...style, font: 'titulo', fontSize: 15, width: 1.5, align: 'left', fill: 'none' }
 }
 
 export function fitText(e: TextEl): TextEl {
@@ -88,9 +98,9 @@ export function clone(list: El[], dx = 0, dy = 0): El[] {
 }
 
 export const newPage = (name: string, elements: El[] = []): Page => ({ id: uid(), name, elements })
-export const newDoc = (): Doc => ({ app: 'prancheta', version: 1, pages: [newPage('Página 1')] })
+export const newDoc = (): Doc => ({ app: 'prancheta', version: 2, pages: [newPage('Página 1')] })
 
-export const serialize = (pages: Page[]) => JSON.stringify({ app: 'prancheta', version: 1, pages } satisfies Doc, null, 1)
+export const serialize = (pages: Page[], id?: string) => JSON.stringify({ app: 'prancheta', version: 2, ...(id ? { id } : {}), pages } satisfies Doc, null, 1)
 
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
 const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d)
@@ -99,17 +109,21 @@ const pt = (v: any): Pt => ({ x: num(v?.x, 0), y: num(v?.y, 0) })
 const COLOR = /^(#[0-9a-f]{3,8}|[a-z]+)$/i
 const color = (v: unknown, d: string) => (typeof v === 'string' && COLOR.test(v) ? v : d)
 
+const IMAGE = /^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,/
+export const MAX_ICON = 3e6
+export const isId = (v: unknown): v is string => typeof v === 'string' && /^[\w-]{6,64}$/.test(v)
+
 /** Lê um elemento de fonte externa; devolve null se não der para aproveitar. */
 export function parseElement(v: any): El | null {
   if (!v || typeof v !== 'object') return null
   const B = BASE_STYLE
   const base = {
     id: str(v.id, '') || uid(), x: num(v.x, 0), y: num(v.y, 0), w: Math.max(1, num(v.w, 100)), h: Math.max(1, num(v.h, 60)),
-    angle: num(v.angle, 0), seed: num(v.seed, 1), ...(typeof v.group === 'string' ? { group: v.group } : {}), ...(v.locked === true ? { locked: true } : {}),
+    angle: num(v.angle, 0), seed: num(v.seed, 1), ...(typeof v.group === 'string' ? { group: v.group } : {}), ...(v.locked === true ? { locked: true } : {}), ...(isId(v.goto) ? { goto: v.goto as string } : {}),
     stroke: color(v.stroke, B.stroke), fill: color(v.fill, B.fill), textColor: color(v.textColor, B.textColor),
     fillStyle: one(v.fillStyle, ['solid', 'hachure', 'cross', 'dots'], B.fillStyle), width: Math.min(60, Math.max(0.25, num(v.width, B.width))),
     dash: one(v.dash, ['solid', 'dashed', 'dotted'], B.dash), finish: one(v.finish, ['rascunho', 'caneta', 'tecnico'], B.finish),
-    opacity: Math.min(1, Math.max(0.05, num(v.opacity, 1))), font: one(v.font, ['mao', 'texto', 'codigo'], B.font),
+    opacity: Math.min(1, Math.max(0.05, num(v.opacity, 1))), font: one(v.font, ['mao', 'titulo', 'texto', 'codigo'], B.font),
     fontSize: Math.min(400, Math.max(4, num(v.fontSize, B.fontSize))), align: one(v.align, ['left', 'center', 'right'], B.align),
   } as const
   switch (v.type) {
@@ -119,7 +133,14 @@ export function parseElement(v: any): El | null {
       const pts = Array.isArray(v.pts) ? v.pts.filter((p: any) => Array.isArray(p)).map((p: any) => [num(p[0], 0), num(p[1], 0), num(p[2], 0.5)] as [number, number, number]) : []
       return pts.length ? { ...base, type: 'draw', pts, bw: num(v.bw, base.w), bh: num(v.bh, base.h) } : null
     }
-    case 'image': return /^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,/.test(str(v.src, '')) ? { ...base, type: 'image', src: v.src } : null
+    case 'image': return IMAGE.test(str(v.src, '')) ? { ...base, type: 'image', src: v.src } : null
+    case 'icon': {
+      const src = str(v.src, ''), c = v.credit
+      if (src.length > MAX_ICON || !(src.startsWith('<svg') || IMAGE.test(src))) return null
+      const credit: Credit | undefined = c && typeof c === 'object' ? { set: str(c.set, ''), author: str(c.author, ''), license: str(c.license, ''), url: str(c.url, '') } : undefined
+      return { ...base, type: 'icon', src, text: str(v.text, ''), ...(credit ? { credit } : {}) }
+    }
+    case 'board': return isId(v.board) ? { ...base, type: 'board', board: v.board, text: str(v.text, '') } : null
     case 'link': {
       const end = (p: any): End => ({ ...pt(p), ...(typeof p?.id === 'string' ? { id: p.id } : {}), ...(typeof p?.u === 'number' && typeof p?.v === 'number' ? { u: p.u, v: p.v } : {}) })
       const heads = ['none', 'arrow', 'triangle', 'dot', 'diamond', 'one', 'many'] as const
@@ -147,7 +168,7 @@ export function parseDoc(text: string): Doc {
   let raw: any
   try { raw = JSON.parse(text) } catch { throw new Error('O arquivo está corrompido ou não é um desenho da Prancheta.') }
   if (raw?.app !== 'prancheta' || !Array.isArray(raw.pages)) throw new Error('Este arquivo não é um desenho da Prancheta.')
-  if (raw.version > 1) throw new Error('Este desenho foi feito numa versão mais nova da Prancheta. Atualize o app para abrir.')
+  if (raw.version > 2) throw new Error('Este desenho foi feito numa versão mais nova da Prancheta. Atualize o app para abrir.')
   const pages: Page[] = raw.pages.map((p: any, i: number) => ({ id: uid(), name: str(p?.name, `Página ${i + 1}`), elements: parseElements(p?.elements) }))
-  return { app: 'prancheta', version: 1, pages: pages.length ? pages : [newPage('Página 1')] }
+  return { app: 'prancheta', version: 2, ...(isId(raw.id) ? { id: raw.id } : {}), pages: pages.length ? pages : [newPage('Página 1')] }
 }

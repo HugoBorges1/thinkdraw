@@ -1,20 +1,27 @@
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, net, protocol, screen, shell } from 'electron'
-import { readFileSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { basename, extname, join, resolve, sep } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Api, OpenedFile } from './api'
+import { createIconify } from './iconify'
+import { openLibrary, writeSafe } from './library'
 
 const EXT = 'prancheta'
 const FILTER = [{ name: 'Desenho da Prancheta', extensions: [EXT] }]
 const FORMAT = 'web application/x-prancheta'
+const ID = /^[\w-]{6,64}$/
 const WEB = join(__dirname, '../web')
 const data = (name: string) => join(app.getPath('userData'), name)
 const MAX_FILE = 300 * 1024 * 1024
-const CHROME = { papel: { color: '#dde8df', symbolColor: '#1b2a41' }, planta: { color: '#0d2438', symbolColor: '#e8f1f7' } }
+const CHROME = { perola: { color: '#e4e5ea', symbolColor: '#23262e' }, noite: { color: '#15171c', symbolColor: '#e6e7ec' } }
+const THEME = 'tema.json'
 
 let win: BrowserWindow | null = null
 let dirty = false
+/** Boards se salvam sozinhos: fechar só precisa esperar a gravação. */
+let auto = false
+let waiting = false
 let title = 'Sem título'
 let closing = false
 let ready = false
@@ -30,16 +37,22 @@ function fileArg(argv: string[]): string | null {
   return f ? resolve(f) : null
 }
 
-async function writeSafe(path: string, content: string | Uint8Array) {
-  const tmp = `${path}.${process.pid}.tmp`
+// ---- Pasta de boards ------------------------------------------------------------
+
+type Library = ReturnType<typeof openLibrary>
+let library: Library | null = null
+const thumbs = () => data('miniaturas')
+const THUMB = /^([\w-]{6,64})-(perola|noite)\.png$/
+async function lib(): Promise<Library> {
+  if (library) return library
+  let root = join(app.getPath('documents'), 'Prancheta')
   try {
-    await writeFile(tmp, content)
-    await rename(tmp, path)
-  } catch (e) {
-    await rm(tmp, { force: true })
-    throw e
-  }
+    const c = JSON.parse(await readFile(data('config.json'), 'utf8'))
+    if (typeof c.root === 'string' && isAbsolute(c.root)) root = c.root
+  } catch { /* primeira vez: usa a pasta Documentos */ }
+  return (library = openLibrary({ root, cacheFile: data('indice.json'), trash: (p) => shell.trashItem(p) }))
 }
+const iconify = createIconify((url, init) => net.fetch(String(url), init))
 
 async function readDoc(path: string): Promise<OpenedFile> {
   if ((await stat(path)).size > MAX_FILE) throw new Error('O arquivo é grande demais para abrir.')
@@ -73,9 +86,11 @@ function savedBounds(): Bounds {
 
 function createWindow() {
   const b = savedBounds()
+  let chrome = CHROME.perola
+  try { if (JSON.parse(readFileSync(data(THEME), 'utf8')).theme === 'noite') chrome = CHROME.noite } catch { /* tema claro */ }
   win = new BrowserWindow({
-    x: b.x, y: b.y, width: b.width, height: b.height, minWidth: 860, minHeight: 560, show: false, title: 'Prancheta', backgroundColor: CHROME.papel.color,
-    titleBarStyle: 'hidden', titleBarOverlay: { ...CHROME.papel, height: 43 }, icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.ico'),
+    x: b.x, y: b.y, width: b.width, height: b.height, minWidth: 860, minHeight: 560, show: false, title: 'Prancheta', backgroundColor: chrome.color,
+    titleBarStyle: 'hidden', titleBarOverlay: { ...chrome, height: 43 }, icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.ico'),
     webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   })
   if (b.max) win.maximize()
@@ -90,6 +105,8 @@ function createWindow() {
     if (win) void writeSafe(data('janela.json'), JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized() })).catch(() => {})
     if (closing || !dirty) return
     e.preventDefault()
+    // Se a gravação não responder, a segunda tentativa de fechar pergunta.
+    if (auto && !waiting) { waiting = true; win?.webContents.send('saveAndClose'); setTimeout(() => { waiting = false }, 5000); return }
     void ask(title).then(async (r) => {
       if (r === 'save') win?.webContents.send('saveAndClose')
       if (r === 'discard') { await rm(data('recuperacao.json'), { force: true }); closing = true; win?.close() }
@@ -131,6 +148,46 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
     ready = true
     return { draft, file }
   },
+  async library() { return (await lib()).state() },
+  async boardRead(id) { return (await lib()).read(id) },
+  async boardSave(b) { return (await lib()).save(b) },
+  async boardRename(id, name) { return (await lib()).rename(id, name) },
+  async boardMove(id, folder) { return (await lib()).move(id, folder) },
+  async boardDuplicate(id) { return (await lib()).duplicate(id) },
+  async boardTrash(id) {
+    await (await lib()).trash(id)
+    if (ID.test(id)) for (const t of ['perola', 'noite']) await rm(join(thumbs(), `${id}-${t}.png`), { force: true })
+  },
+  async folderCreate(name) { return (await lib()).folderCreate(name) },
+  async folderRename(from, to) { return (await lib()).folderRename(from, to) },
+  async folderRemove(name) { return (await lib()).folderRemove(name) },
+  async metaSave(meta) { return (await lib()).saveMeta(meta) },
+  async icons() { return (await lib()).icons() },
+  async iconsSave(items) { return (await lib()).saveIcons(items) },
+  iconSearch: (query, start) => iconify.search(query, start),
+  iconFetch: (id) => iconify.svg(id),
+  async thumbSave(id, theme, png) {
+    const name = `${id}-${theme}.png`
+    if (!THUMB.test(name) || png.byteLength > 5e6) throw new Error('Miniatura inválida.')
+    await mkdir(thumbs(), { recursive: true })
+    await writeSafe(join(thumbs(), name), png)
+  },
+  async thumbs() {
+    const out: Record<string, number> = {}
+    for (const f of await readdir(thumbs()).catch(() => [])) {
+      const id = THUMB.exec(f)?.[1]
+      if (id) out[id] = Math.min(out[id] ?? Infinity, (await stat(join(thumbs(), f))).mtimeMs)
+    }
+    return out
+  },
+  async chooseRoot() {
+    const r = await dialog.showOpenDialog(win!, { title: 'Escolha a pasta dos seus boards', defaultPath: (await (await lib()).state()).root, properties: ['openDirectory', 'createDirectory'] })
+    if (r.canceled || !r.filePaths[0]) return null
+    await writeSafe(data('config.json'), JSON.stringify({ root: r.filePaths[0] }))
+    library = null
+    return (await lib()).state()
+  },
+  async openRoot() { const e = await shell.openPath((await (await lib()).state()).root); if (e) throw new Error('Não foi possível abrir a pasta.') },
   async open() {
     const r = await dialog.showOpenDialog(win!, { filters: FILTER, properties: ['openFile'] })
     return r.canceled || !r.filePaths[0] ? null : readDoc(r.filePaths[0])
@@ -205,12 +262,19 @@ for (const [name, fn] of Object.entries(handlers)) {
     return (fn as (...a: unknown[]) => unknown)(...args)
   })
 }
-ipcMain.on('status', (e, s: { title: string; dirty: boolean; theme: 'papel' | 'planta' }) => {
+let shown = ''
+ipcMain.on('status', (e, s: { title: string; dirty: boolean; auto: boolean; theme: 'perola' | 'noite' }) => {
   if (!win || e.sender !== win.webContents) return
   dirty = s.dirty
+  auto = s.auto
   title = s.title
   win.setTitle(`${s.dirty ? '• ' : ''}${s.title} - Prancheta`)
-  win.setTitleBarOverlay({ ...(CHROME[s.theme] ?? CHROME.papel), height: 43 })
+  const theme = s.theme === 'noite' ? 'noite' : 'perola'
+  if (theme === shown) return
+  shown = theme
+  win.setTitleBarOverlay({ ...CHROME[theme], height: 43 })
+  win.setBackgroundColor(CHROME[theme].color)
+  void writeSafe(data(THEME), JSON.stringify({ theme })).catch(() => {})
 })
 ipcMain.on('closeNow', () => { closing = true; win?.close() })
 
@@ -227,8 +291,12 @@ void app.whenReady().then(async () => {
   app.setAppUserModelId('io.github.hugoborges1.prancheta')
   await mkdir(app.getPath('userData'), { recursive: true })
   protocol.handle('app', (req) => {
-    const file = resolve(WEB, '.' + decodeURIComponent(new URL(req.url).pathname))
-    if (!file.startsWith(WEB + sep)) return new Response('', { status: 404 })
+    const path = decodeURIComponent(new URL(req.url).pathname), thumb = path.startsWith('/miniaturas/') ? path.slice(12) : null
+    if (thumb !== null && !THUMB.test(thumb)) return new Response('', { status: 404 })
+    const file = thumb !== null ? join(thumbs(), thumb) : resolve(WEB, '.' + path)
+    if (thumb === null && !file.startsWith(WEB + sep)) return new Response('', { status: 404 })
+    // Sem o arquivo, responde 404 em vez de derrubar a requisição.
+    if (!existsSync(file)) return new Response('', { status: 404 })
     return net.fetch(pathToFileURL(file).toString())
   })
   createWindow()

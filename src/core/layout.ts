@@ -1,6 +1,5 @@
 import dagre from '@dagrejs/dagre'
-import { Scene } from './scene'
-import { SHAPES } from './shapes'
+import { labelBelow, Scene } from './scene'
 import { layoutText } from './text'
 import type { BoxEl, El, LinkEl, ShapeEl } from './types'
 
@@ -20,7 +19,7 @@ export function arrange(elements: El[], flow: Flow, groups = new Map<string, str
   const g = new dagre.graphlib.Graph({ multigraph: true, compound: true })
   g.setGraph({ rankdir: flow, nodesep: 56, ranksep: 96, edgesep: 28, marginx: 0, marginy: 0 })
   g.setDefaultEdgeLabel(() => ({}))
-  const extra = (e: BoxEl) => (e.type === 'shape' && SHAPES[e.kind].below && e.text ? scene.visual(e) : e)
+  const extra = (e: BoxEl) => ('text' in e && e.text && labelBelow(e) ? scene.visual(e) : e)
   for (const e of boxes) { const r = extra(e); g.setNode(e.id, { width: r.w, height: r.h }) }
   for (const [id, kids] of groups) {
     g.setNode(id, {})

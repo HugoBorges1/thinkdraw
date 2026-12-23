@@ -1,11 +1,12 @@
-import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, Ban, Pipette } from 'lucide-react'
+import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, ArrowUpRight, Ban, Link2, Pipette, Unlink } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import { act } from '../actions'
+import { targetOf } from '../boards'
 import { primsOf } from '../core/display'
 import { makeShape } from '../core/model'
 import { FONTS, paint, PENS, TONES, type Theme } from '../core/palette'
 import { Scene } from '../core/scene'
-import type { Color, Dash, FillStyle, Finish, FontName, Head, Route, Style } from '../core/types'
+import type { Color, Dash, El, FillStyle, Finish, FontName, Head, Route, Style } from '../core/types'
 import { applyLink, applyStyle, elementsOf, useApp } from '../state/store'
 
 const FINISH: [Finish, string][] = [['rascunho', 'Rascunho'], ['caneta', 'Caneta'], ['tecnico', 'Técnico']]
@@ -45,7 +46,7 @@ function Colors({ label, value, slot, none, onPick, theme }: { label: string; va
       ))}
       <label className="swatch custom" title="Outra cor" data-on={!!custom} style={{ '--c': custom ?? 'transparent' } as React.CSSProperties}>
         {!custom && <Pipette size={13} />}
-        <input type="color" aria-label="Outra cor" value={custom ?? '#12735a'} onChange={(e) => onPick(e.target.value)} />
+        <input type="color" aria-label="Outra cor" value={custom ?? '#6d7380'} onChange={(e) => onPick(e.target.value)} />
       </label>
     </div>
   )
@@ -96,6 +97,20 @@ function Pens({ value, onPick }: { value: number | null; onPick: (px: number) =>
   )
 }
 
+/** Board ligado ao elemento, com o caminho para abrir, trocar ou tirar. */
+function Target({ el }: { el: El }) {
+  const boards = useApp((s) => s.lib?.boards), id = targetOf(el), board = boards?.find((b) => b.id === id)
+  if (!id) return <button type="button" className="soft" onClick={act.ligar.run}><Link2 size={14} />Ligar a um board</button>
+  return (
+    <Section title={el.type === 'board' ? 'Portal' : 'Ligado a'}>
+      <div className="target">
+        <button type="button" className="soft" disabled={!board} onClick={act.seguir.run}><ArrowUpRight size={14} /><span>{board?.name ?? 'Board não encontrado'}</span></button>
+        {el.type !== 'board' && <button type="button" className="icon-btn" aria-label="Tirar a ligação" title="Tirar a ligação" onClick={act.desligar.run}><Unlink size={15} /></button>}
+      </div>
+    </Section>
+  )
+}
+
 const SIZES: [number, string][] = [[14, 'P'], [18, 'M'], [26, 'G'], [40, 'GG']]
 
 export function Inspector() {
@@ -115,8 +130,8 @@ export function Inspector() {
   const types = picks.length ? new Set(picks.map((e) => e.type)) : new Set([tool === 'line' ? 'link' : tool])
   const has = (...t: string[]) => t.some((x) => types.has(x as never))
   const fill = val('fill'), size = val('fontSize')
-  const boxes = picks.filter((e) => e.type !== 'link').length
-  const onlyImage = picks.length > 0 && [...types].every((t) => t === 'image')
+  const icons = has('icon'), boxes = picks.filter((e) => e.type !== 'link').length
+  const onlyImage = picks.length > 0 && [...types].every((t) => t === 'image' || t === 'board' || t === 'icon')
 
   return (
     <aside className="panel inspector" aria-label="Aparência">
@@ -136,6 +151,7 @@ export function Inspector() {
           </Section>
         </>
       )}
+      {icons && onlyImage && <Section title="Cor do ícone"><Colors label="Cor do ícone" value={val('stroke')} slot="" theme={theme} onPick={(stroke) => applyStyle({ stroke })} /></Section>}
       {has('shape') && (
         <Section title="Preenchimento">
           <Colors label="Cor do preenchimento" value={fill} slot="f:" none theme={theme} onPick={(c) => applyStyle({ fill: c })} />
@@ -148,7 +164,7 @@ export function Inspector() {
           {(tool !== 'line' || picks.length > 0) && <><Heads label="Início" flip value={lval('headA')} onPick={(headA) => applyLink({ headA })} /><Heads label="Fim" value={lval('headB')} onPick={(headB) => applyLink({ headB })} /></>}
         </Section>
       )}
-      {has('shape', 'text', 'link') && (
+      {has('shape', 'text', 'link', 'icon') && (
         <Section title="Texto">
           <div className="choice fonts" role="group" aria-label="Fonte">
             {(Object.keys(FONTS) as FontName[]).map((f) => <button key={f} type="button" aria-pressed={val('font') === f} style={{ fontFamily: FONTS[f].css }} onClick={() => applyStyle({ font: f })}>{FONTS[f].nome}</button>)}
@@ -173,6 +189,7 @@ export function Inspector() {
           </div>
         </Section>
       )}
+      {picks.length === 1 && <Target el={picks[0]} />}
       <Section title="Opacidade">
         <div className="row"><input type="range" min={10} max={100} step={5} aria-label="Opacidade" value={Math.round((val('opacity') ?? 1) * 100)} onChange={(e) => applyStyle({ opacity: +e.target.value / 100 })} /><output>{val('opacity') === null ? '' : `${Math.round(val('opacity')! * 100)}%`}</output></div>
       </Section>

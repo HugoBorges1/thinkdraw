@@ -1,16 +1,18 @@
 import { getStroke } from 'perfect-freehand'
 import rough from 'roughjs'
 import type { Options } from 'roughjs/bin/core.js'
-import { headSize, LABEL_WIDTH, type LinkGeo, type Scene } from './scene'
+import { headSize, labelBelow, LABEL_WIDTH, type LinkGeo, type Scene } from './scene'
 import { shapeGeo, SHAPES } from './shapes'
 import { layoutText } from './text'
-import type { Color, DrawEl, El, FontName, Head, LinkEl, Pt, Rect, ShapeEl, Style, TextEl } from './types'
+import type { BoardEl, Color, DrawEl, El, FontName, Head, LinkEl, Pt, Rect, ShapeEl, Style, TextEl } from './types'
 
 /** Instruções de desenho: a tela e o SVG interpretam exatamente a mesma lista. */
 export type Prim =
   | { k: 'path'; d: string; stroke?: Color; fill?: Color; width: number; dash?: number[]; hole?: Rect }
   | { k: 'text'; lines: { t: string; x: number; y: number }[]; font: FontName; size: number; bold: boolean; color: Color; align: CanvasTextAlign }
-  | { k: 'image'; src: string; w: number; h: number }
+  | { k: 'image'; src: string; w: number; h: number; x?: number; y?: number }
+  /** `currentColor` dentro do SVG vira `color`. */
+  | { k: 'icon'; src: string; w: number; h: number; color: Color }
 
 const gen = rough.generator()
 const n = (v: number) => Math.round(v * 100) / 100
@@ -109,6 +111,39 @@ function shapePrims(e: ShapeEl): Prim[] {
   return out
 }
 
+/** O que se sabe dos outros boards, para desenhar os portais. `{tema}` no endereço da miniatura vira o tema em uso. */
+export interface BoardCard { name: string; thumb: string }
+const cards = new Map<string, BoardCard>()
+export function setBoardCards(list: Iterable<[string, BoardCard]>) {
+  const next = new Map(list)
+  for (const id of cards.keys()) if (!next.has(id)) cards.delete(id)
+  // O objeto só muda quando o conteúdo muda: é ele que invalida os desenhos guardados.
+  for (const [id, c] of next) { const old = cards.get(id); if (old?.name !== c.name || old.thumb !== c.thumb) cards.set(id, c) }
+}
+export const boardCard = (id: string) => cards.get(id)
+export const CARD_STRIP = 40
+
+function boardPrims(e: BoardEl): Prim[] {
+  const card = cards.get(e.board), strip = Math.min(CARD_STRIP, e.h * 0.4), top = e.h - strip
+  const frame = shapeGeo('rounded', e.w, e.h).main, name = card?.name ?? e.text
+  const out = inkPath(frame, { ...e, fillStyle: 'solid', finish: 'tecnico', dash: card ? 'solid' : 'dashed' }, 1, e.fill === 'none' ? 'grafite' : e.fill)
+  if (card) {
+    // A miniatura tem proporção 16:10 e cabe inteira acima do nome.
+    const k = Math.min((e.w - 16) / 16, (top - 12) / 10)
+    if (k > 1 && card.thumb) out.push({ k: 'image', src: card.thumb, w: k * 16, h: k * 10, x: (e.w - k * 16) / 2, y: 8 + (top - 12 - k * 10) / 2 })
+  } else out.push(...textBlock('Board não encontrado', { x: 12, y: 0, w: e.w - 24, h: top }, { ...e, font: 'texto', fontSize: 14, textColor: 'grafite', align: 'center' }))
+  out.push(...inkPath(`M0 ${n(top)}L${n(e.w)} ${n(top)}`, { ...e, finish: 'tecnico', dash: 'solid', width: Math.max(0.75, e.width * 0.5) }, 1, null))
+  const line = layoutText(name, e.font, e.fontSize), max = e.w - 24
+  let label = name
+  if (line.width > max || line.lines.length > 1) {
+    label = line.lines[0]
+    while (label.length > 1 && layoutText(label + '…', e.font, e.fontSize).width > max) label = label.slice(0, -1)
+    label = label.trimEnd() + '…'
+  }
+  out.push(...textBlock(label, { x: 12, y: top, w: max, h: strip }, e, { align: 'left', wrap: false }))
+  return out
+}
+
 function drawPrims(e: DrawEl): Prim[] {
   const sx = e.w / (e.bw || 1), sy = e.h / (e.bh || 1)
   const pts = e.pts.map(([x, y, p]) => [x * sx, y * sy, p])
@@ -161,12 +196,14 @@ const cache = new WeakMap<El, { dep: unknown; prims: Prim[] }>()
 /** Instruções de um elemento. Formas usam coordenadas locais; conectores, as do quadro. */
 export function primsOf(e: El, scene: Scene): Prim[] {
   const geo = e.type === 'link' ? scene.link(e) : null
-  const dep = geo
+  const dep = geo ?? (e.type === 'board' ? cards.get(e.board) ?? null : null)
   const hit = cache.get(e)
   if (hit && hit.dep === dep) return hit.prims
   const prims = e.type === 'shape' ? shapePrims(e)
     : e.type === 'text' ? textBlock((e as TextEl).text, { x: 0, y: 0, w: e.w, h: e.h }, e, { valign: 'top', wrap: !e.auto })
     : e.type === 'draw' ? drawPrims(e)
+    : e.type === 'icon' ? [{ k: 'icon' as const, src: e.src, w: e.w, h: e.h, color: e.stroke }, ...textBlock(e.text, labelBelow(e)!, e, { valign: 'top', align: 'center' })]
+    : e.type === 'board' ? boardPrims(e)
     : e.type === 'image' ? [{ k: 'image' as const, src: e.src, w: e.w, h: e.h }]
     : linkPrims(e, geo!)
   cache.set(e, { dep, prims })

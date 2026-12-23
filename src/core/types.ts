@@ -1,3 +1,5 @@
+import type { Credit } from '../../electron/api'
+
 export interface Pt { x: number; y: number }
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -6,7 +8,7 @@ export type Color = string
 export type Finish = 'rascunho' | 'caneta' | 'tecnico'
 export type FillStyle = 'solid' | 'hachure' | 'cross' | 'dots'
 export type Dash = 'solid' | 'dashed' | 'dotted'
-export type FontName = 'mao' | 'texto' | 'codigo'
+export type FontName = 'mao' | 'titulo' | 'texto' | 'codigo'
 export type Align = 'left' | 'center' | 'right'
 export type Route = 'straight' | 'curve' | 'ortho'
 export type Head = 'none' | 'arrow' | 'triangle' | 'dot' | 'diamond' | 'one' | 'many'
@@ -41,12 +43,19 @@ export interface Base extends Style {
   seed: number
   group?: string
   locked?: boolean
+  /** Id do board aberto por este elemento. */
+  goto?: string
 }
 
 export interface ShapeEl extends Base { type: 'shape'; kind: ShapeKind; text: string }
 export interface TextEl extends Base { type: 'text'; text: string; auto: boolean }
 export interface DrawEl extends Base { type: 'draw'; pts: [number, number, number][]; bw: number; bh: number }
 export interface ImageEl extends Base { type: 'image'; src: string }
+
+/** Ícone da biblioteca. `src` é texto SVG, com `currentColor` onde a cor do traço entra, ou uma imagem em `data:`. */
+export interface IconEl extends Base { type: 'icon'; src: string; text: string; credit?: Credit }
+/** Portal: mostra outro board e leva até ele. `text` guarda o último nome conhecido. */
+export interface BoardEl extends Base { type: 'board'; board: string; text: string }
 
 /** Ponta de um conector. Com `id`, segue a forma; com `u`/`v`, fica presa a um ponto dela. */
 export interface End { x: number; y: number; id?: string; u?: number; v?: number }
@@ -61,8 +70,8 @@ export interface LinkEl extends Base {
   text: string
 }
 
-export type El = ShapeEl | TextEl | DrawEl | ImageEl | LinkEl
+export type El = ShapeEl | TextEl | DrawEl | ImageEl | IconEl | BoardEl | LinkEl
 export type BoxEl = Exclude<El, LinkEl>
 
 export interface Page { id: string; name: string; elements: El[] }
-export interface Doc { app: 'prancheta'; version: 1; pages: Page[] }
+export interface Doc { app: 'prancheta'; version: 2; id?: string; pages: Page[] }
