@@ -1,4 +1,4 @@
-import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import { chmod, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -36,6 +36,35 @@ describe('gravação atômica', () => {
     await mkdir(join(base, 'pasta', 'x'), { recursive: true })
     await expect(writeSafe(join(base, 'pasta'), 'um')).rejects.toThrow()
     expect(await readdir(base)).toEqual(['pasta'])
+  })
+  it('respeita um arquivo somente leitura', async () => {
+    const f = join(base, 'a.txt')
+    await writeFile(f, 'um')
+    await chmod(f, 0o444)
+    await expect(writeSafe(f, 'dois')).rejects.toThrow()
+    expect(await readFile(f, 'utf8')).toBe('um')
+    expect(await readdir(base)).toEqual(['a.txt'])
+    await chmod(f, 0o666)
+  })
+  it.skipIf(process.platform === 'win32')('mantém links e permissões', async () => {
+    const f = join(base, 'a.txt'), link = join(base, 'link.txt')
+    await writeFile(f, 'um')
+    await chmod(f, 0o600)
+    await symlink(f, link)
+    await writeSafe(link, 'dois')
+    expect([await readFile(f, 'utf8'), (await lstat(link)).isSymbolicLink(), (await lstat(f)).mode & 0o777]).toEqual(['dois', true, 0o600])
+  })
+})
+
+describe('arquivo aberto pelo sistema', () => {
+  it('reconhece os da pasta de boards, inclusive por um caminho com atalho', async () => {
+    const lib = open()
+    await lib.save(board('board-1', 'Visão', 'Trabalho'))
+    await writeFile(join(base, 'Fora.thinkdraw'), doc([], { id: 'board-1' }))
+    await symlink(root, join(base, 'atalho'), 'junction')
+    expect(await lib.idAt(file('Trabalho', 'Visão.thinkdraw'))).toBe('board-1')
+    expect(await lib.idAt(join(base, 'atalho', 'Trabalho', 'Visão.thinkdraw'))).toBe('board-1')
+    expect(await lib.idAt(join(base, 'Fora.thinkdraw'))).toBeNull()
   })
 })
 

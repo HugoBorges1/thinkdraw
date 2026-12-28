@@ -2,7 +2,7 @@ import { Eraser, Eye, Folder, Hand, Layers, Link2, Lock, MousePointer2, Pencil, 
 import type { ReactNode } from 'react'
 
 /** Duas caixas unidas por uma seta: é o único símbolo de conector do app. A seta ↗ fica só para "abrir outro board". */
-export const ConnectorIcon = ({ size = 18 }: { size?: number }) => (
+const ConnectorIcon = ({ size = 18 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <rect x="2" y="3" width="8" height="7" rx="1.5" /><rect x="14" y="14" width="8" height="7" rx="1.5" /><path d="M10 6.500H16.500A1.500 1.500 0 0 1 18 8V13.500M15.500 11L18 13.500L20.500 11" />
   </svg>

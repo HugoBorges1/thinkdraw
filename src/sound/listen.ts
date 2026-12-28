@@ -1,5 +1,4 @@
 import { useApp } from '../state/store'
-import { prefs } from '../state/prefs'
 import { rest, som, stir } from './engine'
 import type { EventId } from './events'
 
@@ -35,4 +34,4 @@ export function listenSounds() {
     if (s.tool !== p.tool && s.tool !== 'select') som('ferramenta')
   })
 }
-export const soundOn = () => prefs().sound.on
+

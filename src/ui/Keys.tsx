@@ -1,6 +1,7 @@
 import { Plus, RotateCcw, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { ACTIONS, act } from '../actions'
+import { plain } from '../core/text'
 import { actionOf, assign, comboOf, isCustom, keyLabel, keysOf, refusal, resetKeys, unassign } from '../keys'
 import { usePrefs } from '../state/prefs'
 import { HISTORY, PANELS, TOOLS_SIGNS, type Sign } from './signs'
@@ -17,7 +18,6 @@ const MODS = ['', 'Shift+', 'Ctrl+', 'Ctrl+Shift+', 'Ctrl+Alt+'] as const
 /** Nomes curtos, os mesmos da barra lateral, para caber na tecla. */
 const SHORT: Record<string, string> = { ...Object.fromEntries([...PANELS, ...Object.values(TOOLS_SIGNS), ...Object.values(HISTORY)].flatMap((s: Sign) => (s.acao ? [[s.acao, s.nome]] : []))), selecionar: 'Seleção', 'forma-rounded': 'Redondo', 'forma-database': 'Banco', 'forma-note': 'Nota', ajuda: 'Ajuda', 'editar-texto': 'Escrever', comandos: 'Buscar', 'ver-tudo': 'Ver tudo', 'ver-selecao': 'Ver seleção', malha: 'Malha', encaixe: 'Encaixe', tema: 'Tema', sons: 'Sons', portal: 'Portal', ligar: 'Ligar', 'salvar-como': 'Cópia em', exportar: 'Exportar', inicio: 'Boards', novo: 'Novo', abrir: 'Abrir', tudo: 'Tudo', 'copiar-png': 'Imagem', 'organizar-lr': 'Arrumar', bloquear: 'Bloquear', 'zoom-100': '100%', 'camada-nova': 'Nova camada', atalhos: 'Atalhos', seguir: 'Abrir ligado', 'copiar-estilo': 'Copiar estilo', 'colar-estilo': 'Colar estilo' }
 type Layout = { get(code: string): string | undefined }
-const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const GROUPS = [...new Set(ACTIONS.map((a) => a.grupo))]
 
 export function Keys() {

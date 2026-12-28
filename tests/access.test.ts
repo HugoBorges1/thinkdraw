@@ -56,6 +56,10 @@ describe('atalhos', async () => {
     K.unassign('refazer', 'F9')
     expect([K.keysOf('refazer'), K.isCustom('refazer')]).toEqual([[], true])
   })
+  it('guardam a troca de qualquer ação, inclusive as que têm número no nome', () => {
+    const keys = { 'zoom-100': ['F7'], copiar: ['F8'] }
+    expect(readPrefs({ keys }).keys).toEqual(keys)
+  })
   it('protegem as teclas de função fixa', () => {
     for (const c of ['Escape', 'Shift+Tab', ' ', 'Ctrl+ArrowUp', 'Alt+F4']) expect(K.refusal(c)).toBeTruthy()
     for (const c of ['Q', 'Ctrl+Shift+J', 'F2', 'Enter']) expect(K.refusal(c)).toBeNull()

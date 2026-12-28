@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220" width="320" height="220" role="img" aria-label="ThinkDraw">
+<title>ThinkDraw</title>
+<style>svg{color:#e6e7ec}
+.cena{animation:cena 7s linear infinite}
+.vidro{stroke-dasharray:1;animation:riscar 7s infinite}
+.lapis,.rosca rect,.luz{transform-box:fill-box}
+.lapis{transform-origin:50% 100%;animation:erguer 7s infinite}
+.rosca rect{transform-origin:center}
+.r1{animation:r1 7s infinite}.r2{animation:r2 7s infinite}.r3{animation:r3 7s infinite}
+.luz{transform-origin:center;animation:acender 7s infinite}
+.nome{animation:nome 7s infinite}
+@keyframes cena{0%,90%{opacity:1}96.43%,100%{opacity:0}}
+@keyframes riscar{0%,1.71%{stroke-dashoffset:1;animation-timing-function:cubic-bezier(.77,0,.175,1)}13.86%,100%{stroke-dashoffset:0}}
+@keyframes erguer{0%,8.86%{opacity:0;transform:translateY(26%);animation-timing-function:cubic-bezier(.23,1,.32,1)}16%,100%{opacity:1;transform:none}}
+@keyframes r1{0%,13.57%{opacity:0;transform:scaleX(.4);animation-timing-function:cubic-bezier(.23,1,.32,1)}18.14%,100%{opacity:1;transform:none}}
+@keyframes r2{0%,14.71%{opacity:0;transform:scaleX(.4);animation-timing-function:cubic-bezier(.23,1,.32,1)}19.29%,100%{opacity:1;transform:none}}
+@keyframes r3{0%,15.86%{opacity:0;transform:scaleX(.4);animation-timing-function:cubic-bezier(.23,1,.32,1)}20.43%,100%{opacity:1;transform:none}}
+@keyframes acender{0%,19.57%{opacity:0;transform:scale(.7);animation-timing-function:cubic-bezier(.23,1,.32,1)}26.71%,100%{opacity:1;transform:none}}
+@keyframes nome{0%,10.71%{opacity:0;animation-timing-function:ease}17.86%,100%{opacity:1}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<defs><radialGradient id="luz"><stop stop-color="#ffe2b8" stop-opacity=".9"/><stop offset="1" stop-color="#ffe2b8" stop-opacity="0"/></radialGradient></defs>
+<g class="cena">
+<g transform="translate(86 14) scale(2.3125)" fill="none" stroke-linejoin="round" stroke-linecap="round">
+<circle class="luz" cx="32" cy="25" r="30" fill="url(#luz)"/>
+<path class="vidro" pathLength="1" d="M25.2 46.5C25.2 40.5 14.5 36.5 14.5 24.5A17.5 17.5 0 0 1 49.5 24.5C49.5 36.5 38.8 40.5 38.8 46.5Z" stroke="currentColor" stroke-width="2.4"/>
+<g class="lapis"><path d="M27.2 46V26L32 15L36.8 26V46Z" fill="currentColor"/><path d="M30.5 28V45M33.5 28V45" stroke="#0d1117" stroke-width=".8"/></g>
+<g class="rosca" fill="currentColor"><rect class="r1" x="24.3" y="47.5" width="15.4" height="2.8" rx="1.4"/><rect class="r2" x="24.3" y="51.5" width="15.4" height="2.8" rx="1.4"/><rect class="r3" x="27.5" y="55.500" width="9" height="3" rx="1.5"/></g>
+</g>
+<path class="nome" fill="currentColor" transform="translate(97.86 195)" d="M0.50-17.50L0.50-14.28L1.63-15.05L5.58-15.05C6.18-15.05 6.48-14.75 6.48-14.12L6.48-2.23C6.48-1.48 6.35-0.73 6.08 0L9.95 0C9.68-0.73 9.55-1.48 9.55-2.23L9.55-14.12C9.55-14.75 9.85-15.05 10.45-15.05L14.40-15.05L15.38-14.33L15.63-17.50M16.90 0L20.30 0C20.08-0.68 19.98-1.37 19.98-2.15L19.98-8.68C21.20-10.10 22.50-10.80 23.90-10.80C24.43-10.80 24.83-10.70 25.13-10.48L25.60-10.05C25.98-9.65 26.15-8.97 26.15-8.03L26.15-2.33C26.15-1.48 26.03-0.70 25.78 0L29.23 0C28.98-0.65 28.85-1.42 28.85-2.33L28.85-8.68C28.85-9.85 28.60-10.75 28.10-11.37L27.53-12C26.85-12.65 25.90-12.98 24.68-12.98L24.33-12.98C22.65-12.98 21.20-12.25 19.98-10.78L19.98-18.25L17.28-18.25L17.28-2.15C17.28-1.42 17.15-0.70 16.90 0M31.10 0L34.50 0C34.28-0.68 34.18-1.37 34.18-2.15L34.18-12.75L31.48-12.75L31.48-2.15C31.48-1.42 31.35-0.70 31.10 0M31.33-14.75L34.35-14.75L34.35-16.62L33.63-17.32L31.33-17.32M36.53 0L39.93 0C39.70-0.68 39.60-1.37 39.60-2.15L39.60-8.68C40.83-10.10 42.13-10.80 43.53-10.80C44.05-10.80 44.45-10.70 44.75-10.48L45.23-10.05C45.60-9.65 45.78-8.97 45.78-8.03L45.78-2.33C45.78-1.48 45.65-0.70 45.40 0L48.85 0C48.60-0.65 48.48-1.42 48.48-2.33L48.48-8.68C48.48-9.85 48.23-10.75 47.73-11.37L47.15-12C46.48-12.65 45.53-12.98 44.30-12.98L43.95-12.98C42.28-12.98 40.83-12.25 39.60-10.78L39.60-12.75L36.90-12.75L36.90-2.15C36.90-1.42 36.78-0.70 36.53 0M50.50 0L53.85 0C53.63-0.68 53.53-1.37 53.53-2.15L53.53-3.23L55.40-5.18L59 0L62.70 0L57.23-7.03L62.13-12.75L58.68-12.75L53.53-6.55L53.53-18.25L50.88-18.25L50.88-2.15C50.88-1.42 50.75-0.70 50.50 0M64.10 0L72.45 0C77.45 0 80.63-2.58 80.63-7.58L80.63-10.03C80.63-11.87 80.20-13.37 79.38-14.55L78.58-15.45C77.33-16.75 75.25-17.50 72.03-17.50L64.53-17.50L64.53-2.48C64.53-1.60 64.38-0.78 64.10 0M67.65-2.45L67.65-15.05L72.08-15.05C73.58-15.05 74.75-14.78 75.60-14.23L76.38-13.50C77-12.73 77.33-11.58 77.33-10.10L77.33-7.48C77.33-4.05 75.48-2.45 72.15-2.45M82.43 0L85.83 0C85.60-0.68 85.50-1.37 85.50-2.15L85.50-8.40C86.55-9.62 87.78-10.23 89.18-10.23C89.63-10.20 90.05-10.12 90.43-9.95L90.88-12.85C90.58-12.93 90.23-12.98 89.80-12.98C88.10-12.98 86.68-12.23 85.50-10.75L85.50-12.75L82.80-12.75L82.80-2.15C82.80-1.42 82.68-0.70 82.43 0M92.83-11.43L93.23-9.15C94.83-10.33 96.55-10.87 98.38-10.83C99.90-10.83 100.65-10.05 100.65-8.53L100.65-7.98L97.25-7.65C93.88-7.33 92.05-6.20 92.05-3.50C92.05-1.17 93.50 0.20 96.20 0.20C98.05 0.20 99.53-0.35 100.63-1.45L100.85 0L103.78 0C103.50-0.78 103.38-1.55 103.38-2.35L103.38-8.55C103.38-9.75 103.15-10.62 102.68-11.18L102.10-11.80C101.23-12.58 100.15-12.98 98.85-12.98L98.23-12.98C96.10-12.98 94.30-12.45 92.83-11.43M100.65-6.08L100.65-3.73C99.53-2.45 98.20-1.83 96.68-1.83C95.43-1.83 94.80-2.48 94.80-3.75C94.80-4.90 95.73-5.58 97.60-5.75M105.30-12.75L109.30 0L112.08 0L114.45-8.18L116.95 0L119.68 0L123.78-12.75L120.75-12.75L118.23-3.78L115.80-12.20L113.25-12.20L110.90-3.78L108.38-12.75"/>
+</g>
+</svg>

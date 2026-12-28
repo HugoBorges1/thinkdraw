@@ -62,12 +62,11 @@ function sideOf(e: BoxEl, u: number, v: number): Dir {
 }
 
 /** Lados mais naturais para ligar duas áreas. */
-export function pickSides(a: Rect, b: Rect): [Dir, Dir] {
+function pickSides(a: Rect, b: Rect): [Dir, Dir] {
   const gx = Math.max(b.x - a.x - a.w, a.x - b.x - b.w)
   const gy = Math.max(b.y - a.y - a.h, a.y - b.y - b.h)
   const ca = center(a), cb = center(b)
-  const horizontal = gx >= 0 && gy >= 0 ? gx >= gy : gx >= gy
-  if (horizontal) return cb.x >= ca.x ? ['e', 'w'] : ['w', 'e']
+  if (gx >= gy) return cb.x >= ca.x ? ['e', 'w'] : ['w', 'e']
   return cb.y >= ca.y ? ['s', 'n'] : ['n', 's']
 }
 

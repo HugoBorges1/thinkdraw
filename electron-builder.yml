@@ -18,6 +18,11 @@ extraFiles:
   - from: src/assets/bitsumishi
     to: fontes/bitsumishi
 asar: true
+# O app não se atualiza sozinho: as versões saem nas releases do GitHub.
+publish: null
+# Traz o AppImage que não depende do FUSE 2, ausente nos Ubuntus recentes.
+toolsets:
+  appimage: 1.0.3
 electronLanguages: [pt-BR, en-US]
 # Fecha portas de execução de código que o app não usa.
 electronFuses:
@@ -34,12 +39,43 @@ win:
       arch: [x64]
     - target: portable
       arch: [x64]
+linux:
+  icon: build/icon.png
+  executableName: thinkdraw
+  # O arquivo .desktop leva o nome que está em desktopName, no package.json: é como o ambiente liga a janela ao ícone.
+  syncDesktopName: true
+  category: Graphics
+  maintainer: Hugo Borges <113724614+HugoBorges1@users.noreply.github.com>
+  synopsis: Local whiteboard for sketches, flowcharts and software architecture
+  description: Draws boards with shapes, connectors, icons and text. Boards are plain files on your computer and can link to each other. No account needed.
+  extraResources:
+    - from: build/icon.png
+      to: icon.png
+  artifactName: ThinkDraw-${version}-${arch}.${ext}
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+    - target: rpm
+      arch: [x64]
+    - target: tar.gz
+      arch: [x64]
+# As listas de fábrica esquecem a libgbm e a libasound, sem as quais o app não abre num sistema enxuto.
+deb:
+  depends: [libgtk-3-0, libnotify4, libnss3, libatspi2.0-0, libuuid1, libsecret-1-0, libgbm1, libasound2t64 | libasound2, xdg-utils]
+  recommends: []
+rpm:
+  # Pelo nome da biblioteca, e não do pacote, vale para o Fedora e para o openSUSE.
+  depends: [libgtk-3.so.0()(64bit), libnotify.so.4()(64bit), libnss3.so()(64bit), libatspi.so.0()(64bit), libuuid.so.1()(64bit), libgbm.so.1()(64bit), libasound.so.2()(64bit), xdg-utils]
 fileAssociations:
   - ext: thinkdraw
+    mimeType: application/x-thinkdraw
     name: Board do ThinkDraw
     description: Board do ThinkDraw
     icon: build/icon.ico
   - ext: prancheta
+    mimeType: application/x-prancheta
     name: Board do ThinkDraw (nome antigo)
     description: Board do ThinkDraw
     icon: build/icon.ico

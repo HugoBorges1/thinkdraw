@@ -5,6 +5,7 @@ import { act } from '../actions'
 import { askRename, chooseRoot, createFolder, duplicateBoard, moveBoard, newBoard, openBoard, openRecent, pickRelation, removeFolder, renameFolder, retryLibrary, toggleFavorite, trashBoard } from '../boards'
 import { bridge } from '../bridge'
 import { neighbours } from '../core/graph'
+import { plain } from '../core/text'
 import { set, useApp, type HomeView } from '../state/store'
 import { BoardMap } from './BoardMap'
 import { setPrefs, usePrefs } from '../state/prefs'
@@ -13,12 +14,11 @@ import { Mark } from './Splash'
 import { Templates, Thumb, type MenuState } from './parts'
 
 const DRAG = 'application/x-prancheta-board'
-const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const go = (home: Partial<HomeView>) => set((s) => ({ home: { ...s.home, ...home } }))
 
 const units: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31536e6], ['month', 2592e6], ['week', 6048e5], ['day', 864e5], ['hour', 36e5], ['minute', 6e4]]
 const rtf = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' })
-export function ago(t: number): string {
+function ago(t: number): string {
   const d = Date.now() - t
   for (const [u, ms] of units) if (d >= ms) return rtf.format(-Math.floor(d / ms), u)
   return 'agora mesmo'

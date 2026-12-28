@@ -3,12 +3,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AddedFont } from '../../electron/api'
 import { attempt, message } from '../boards'
 import { FONTS } from '../core/palette'
+import { plain } from '../core/text'
 import { addedFonts, addFonts, loadFont, readAdded, removeFont, systemFonts } from '../fonts'
 import { applyStyle, set } from '../state/store'
 import type { MenuState } from './parts'
 
 interface Family { name: string; faces: { ps: string; style: string }[]; added?: AddedFont[] }
-const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const upright = (l: Family['faces']) => l.find((f) => /^(regular|normal|book|roman|text)$/i.test(f.style)) ?? l[0]
 
 function families(list: Iterable<{ ps: string; family: string; style: string }>): Family[] {
@@ -17,7 +17,7 @@ function families(list: Iterable<{ ps: string; family: string; style: string }>)
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
 }
 
-/** Todas as fontes à mão: as do app, as adicionadas e as instaladas no Windows. Um clique aplica; a lista continua aberta para comparar. */
+/** Todas as fontes à mão: as do app, as adicionadas e as instaladas no computador. Um clique aplica; a lista continua aberta para comparar. */
 export function FontPanel({ value, openMenu }: { value: string | null; openMenu: (m: MenuState) => void }) {
   const [system, setSystem] = useState<Family[] | null>(null), [mine, setMine] = useState<AddedFont[]>(addedFonts()), [error, setError] = useState(''), [q, setQ] = useState(''), file = useRef<HTMLInputElement>(null), list = useRef<HTMLDivElement>(null)
   const read = async () => {
@@ -52,9 +52,9 @@ export function FontPanel({ value, openMenu }: { value: string | null; openMenu:
       <label className="find"><Search size={15} /><input type="search" autoFocus placeholder="Buscar fonte" aria-label="Buscar fonte" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <div className="font-list" ref={list}>
         {own.length > 0 && <section><h2>Do ThinkDraw</h2>{own.map(([id, f]) => <div key={id} className="family"><button type="button" aria-pressed={value === id} onClick={() => applyStyle({ font: id })}><span>{f.nome}</span><b style={{ fontFamily: f.css }} aria-hidden>Aãg</b></button></div>)}</section>}
-        {(a.length > 0 || !words.length) && <section><h2>Adicionadas por você</h2>{a.map((f) => family(f, true))}{!added.length && <p className="hint">Arraste arquivos TTF, OTF ou WOFF para cá, sem precisar instalar no Windows.</p>}</section>}
+        {(a.length > 0 || !words.length) && <section><h2>Adicionadas por você</h2>{a.map((f) => family(f, true))}{!added.length && <p className="hint">Arraste arquivos TTF, OTF ou WOFF para cá, sem precisar instalar.</p>}</section>}
         {s.length > 0 && <section><h2>Deste computador <small>{system!.length}</small></h2>{s.map((f) => family(f))}</section>}
-        {!system && <p className="hint pulse">Lendo as fontes do Windows…</p>}
+        {!system && <p className="hint pulse">Lendo as fontes do computador…</p>}
         {error && <p className="hint problem">{error} <button type="button" className="link" onClick={() => void read()}>Tentar de novo</button></p>}
         {system && !error && words.length > 0 && !own.length && !a.length && !s.length && <p className="hint">Nenhuma fonte com esse nome.</p>}
       </div>

@@ -16,7 +16,7 @@ export const BASE_STYLE: Style = {
 }
 
 /** Ajustes que cada forma traz de fábrica. */
-export function kindStyle(kind: ShapeKind): Partial<Style> {
+function kindStyle(kind: ShapeKind): Partial<Style> {
   if (kind === 'boundary') return { dash: 'dashed', align: 'left', fill: 'none', stroke: 'grafite', textColor: 'grafite' }
   if (kind === 'note') return { fill: 'ambar', fillStyle: 'solid', stroke: 'ambar' }
   return {}
@@ -51,7 +51,7 @@ export function makeBoard(board: string, name: string, at: Pt, style: Partial<Bo
   return { ...BASE_STYLE, id: uid(), type: 'board', board, text: name, x: at.x - 130, y: at.y - 96, w: 260, h: 192, angle: 0, seed: newSeed(), ...style, font: 'titulo', fontSize: 15, width: 1.5, align: 'left', fill: 'none' }
 }
 
-export function fitText(e: TextEl): TextEl {
+function fitText(e: TextEl): TextEl {
   const l = layoutText(e.text || ' ', e.font, e.fontSize, e.auto ? Infinity : e.w)
   return { ...e, w: e.auto ? Math.max(8, Math.ceil(l.width) + 2) : e.w, h: Math.ceil(l.height) }
 }
@@ -114,8 +114,8 @@ const COLOR = /^(#[0-9a-f]{3,8}|[a-z]+)$/i
 const color = (v: unknown, d: string) => (typeof v === 'string' && COLOR.test(v) ? v : d)
 
 const IMAGE = /^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,/
-export const MAX_ICON = 3e6
-export const isId = (v: unknown): v is string => typeof v === 'string' && /^[\w-]{6,64}$/.test(v)
+const MAX_ICON = 3e6
+const isId = (v: unknown): v is string => typeof v === 'string' && /^[\w-]{6,64}$/.test(v)
 
 /** Lê um elemento de fonte externa; devolve null se não der para aproveitar. */
 export function parseElement(v: any): El | null {

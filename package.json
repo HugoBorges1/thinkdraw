@@ -1,10 +1,17 @@
 {
   "name": "thinkdraw",
   "productName": "ThinkDraw",
-  "version": "0.5.0",
-  "description": "Boards para rascunhos, fluxogramas e arquiteturas de software, conectados entre si. Roda localmente no Windows.",
+  "desktopName": "io.github.hugoborges1.thinkdraw.desktop",
+  "version": "1.0.0",
+  "description": "Local, offline whiteboard for sketches, flowcharts and software architecture. Boards for Windows and Linux.",
   "author": "Hugo Borges",
   "license": "MIT",
+  "homepage": "https://github.com/HugoBorges1/thinkdraw",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HugoBorges1/thinkdraw.git"
+  },
+  "bugs": "https://github.com/HugoBorges1/thinkdraw/issues",
   "private": true,
   "type": "module",
   "main": "dist/electron/main.cjs",
@@ -17,7 +24,7 @@
     "test": "vitest run",
     "e2e": "npm run build && node scripts/e2e.mjs",
     "icon": "electron scripts/make-icon.cjs",
-    "dist": "npm run build && node scripts/licenses.mjs && electron-builder --win --x64 --publish never",
+    "dist": "npm run build && node scripts/licenses.mjs && electron-builder --x64 --publish never",
     "check:dist": "node scripts/check-packaged.mjs"
   },
   "devDependencies": {
@@ -65,6 +72,5 @@
   ],
   "engines": {
     "node": ">=22"
-  },
-  "homepage": "https://github.com/HugoBorges1/thinkdraw"
+  }
 }

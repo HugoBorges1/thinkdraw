@@ -15,7 +15,7 @@ function crosses(a: Pt, b: Pt, r: Rect): boolean {
 }
 
 /** Remove pontos repetidos e colineares. */
-export function simplify(pts: Pt[]): Pt[] {
+function simplify(pts: Pt[]): Pt[] {
   const out: Pt[] = []
   for (const p of pts) {
     const q = out[out.length - 1]

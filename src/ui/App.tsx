@@ -7,6 +7,7 @@ import { neighbours } from '../core/graph'
 import { keyOf } from '../keys'
 import { usePrefs } from '../state/prefs'
 import { SHAPES } from '../core/shapes'
+import { plain } from '../core/text'
 import type { ShapeKind } from '../core/types'
 import { dropFiles } from '../files'
 import { importWeb, place } from '../icons'
@@ -241,7 +242,6 @@ function Rail() {
   )
 }
 
-const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 function Library({ openMenu }: { openMenu: (m: MenuState) => void }) {
   const open = useApp((s) => s.drawer), tool = useApp((s) => s.tool), shape = useApp((s) => s.shape), [q, setQ] = useState('')
   if (!open) return null

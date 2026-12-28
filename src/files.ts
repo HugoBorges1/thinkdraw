@@ -32,7 +32,7 @@ export const copyPng = () => attempt(async () => {
   toast('Imagem copiada')
 })
 
-export async function addImage(src: string, at: Pt) {
+async function addImage(src: string, at: Pt) {
   const img = new Image()
   img.src = src
   try { await img.decode() } catch { throw new Error('Não foi possível ler esta imagem.') }

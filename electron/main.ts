@@ -1,8 +1,8 @@
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, net, protocol, screen, shell } from 'electron'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fontKind, fontMeta } from '../src/core/fontfile'
 import type { AddedFont, Api, OpenedFile } from './api'
 import { createIconify } from './iconify'
@@ -44,9 +44,16 @@ if (!app.commandLine.hasSwitch('user-data-dir')) {
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 if (!app.requestSingleInstanceLock()) app.exit(0)
 
-function fileArg(argv: string[]): string | null {
-  const f = argv.slice(1).find((a) => !a.startsWith('-') && isBoard(a))
-  return f ? resolve(f) : null
+/** Board pedido na linha de comando. Os gerenciadores de arquivos do Linux mandam endereços `file://`. */
+function fileArg(argv: string[], cwd = process.cwd()): string | null {
+  for (const a of argv.slice(1)) {
+    if (a.startsWith('-')) continue
+    try {
+      const path = a.startsWith('file:') ? fileURLToPath(a) : resolve(cwd, a)
+      if (isBoard(path)) return path
+    } catch { /* endereço malformado */ }
+  }
+  return null
 }
 
 // ---- Pasta de boards ------------------------------------------------------------
@@ -84,7 +91,9 @@ async function readDoc(path: string): Promise<OpenedFile> {
   const text = await readFile(path, 'utf8')
   granted.add(path)
   await remember(path)
-  return { path, name: titleOf(path), text }
+  // Com a pasta de boards indisponível, ainda dá para abrir como arquivo avulso.
+  const board = await lib().then((l) => l.idAt(path)).catch(() => null)
+  return { path, name: titleOf(path), text, board }
 }
 
 async function recents(): Promise<string[]> {
@@ -115,7 +124,9 @@ function createWindow() {
   try { if (JSON.parse(readFileSync(data(THEME), 'utf8')).theme === 'noite') chrome = CHROME.noite } catch { /* tema claro */ }
   win = new BrowserWindow({
     x: b.x, y: b.y, width: b.width, height: b.height, minWidth: 860, minHeight: 560, show: false, title: 'ThinkDraw', backgroundColor: chrome.color,
-    titleBarStyle: 'hidden', titleBarOverlay: { ...chrome, height: 43 }, icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.ico'),
+    titleBarStyle: 'hidden', titleBarOverlay: { ...chrome, height: 43 },
+    // No Windows instalado, o ícone vem do executável; no Linux, a janela precisa receber o dela.
+    icon: process.platform === 'linux' ? join(app.isPackaged ? process.resourcesPath : join(__dirname, '../../build'), 'icon.png') : app.isPackaged ? undefined : join(__dirname, '../../build/icon.ico'),
     webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' },
   })
   if (b.max) win.maximize()
@@ -213,7 +224,7 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
   async fontRemove(file) {
     await lib()
     if (!FONT_FILE.test(file)) throw new Error('Fonte desconhecida.')
-    await shell.trashItem(join(fontDir(), file))
+    try { await shell.trashItem(join(fontDir(), file)) } catch (e) { throw new Error('Não foi possível mover esta fonte para a Lixeira.', { cause: e }) }
   },
   async icons() { return (await lib()).icons() },
   async iconsSave(items) { return (await lib()).saveIcons(items) },
@@ -254,7 +265,11 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
     }
   },
   // Os da pasta de boards já aparecem na home.
-  async recents() { await lib(); return (await recents()).filter((p) => !p.toLowerCase().startsWith(root.toLowerCase().replace(/\\+$/, '') + sep)).map((path) => ({ path, name: titleOf(path) })) },
+  async recents() {
+    await lib()
+    const outside = (p: string) => { const r = relative(root, p); return r.startsWith('..') || isAbsolute(r) }
+    return (await recents()).filter(outside).map((path) => ({ path, name: titleOf(path) }))
+  },
   async save(path, name, text) {
     const target = path && granted.has(path) ? path : await askSave(name, EXT, FILTER)
     if (!target) return null
@@ -339,8 +354,8 @@ ipcMain.on('status', (e, s: { title: string; dirty: boolean; auto: boolean; them
 })
 ipcMain.on('closeNow', () => { closing = true; win?.close() })
 
-app.on('second-instance', (_e, argv) => {
-  const f = fileArg(argv)
+app.on('second-instance', (_e, argv, cwd) => {
+  const f = fileArg(argv, cwd)
   if (win) { if (win.isMinimized()) win.restore(); win.focus() }
   if (!f) return
   if (!ready) { pending = f; return }

@@ -110,7 +110,7 @@ export async function toPng(elements: readonly El[], opt: { scale: number; theme
   return new Promise((ok, no) => canvas.toBlob((r) => (r ? ok(r) : no(new Error('Não foi possível gerar a imagem.'))), 'image/png'))
 }
 
-export const THUMB = { w: 480, h: 300 }
+const THUMB = { w: 480, h: 300 }
 /** Miniatura de um board, com fundo transparente. */
 export async function toThumb(elements: readonly El[], theme: Theme): Promise<Blob> {
   const canvas = document.createElement('canvas')

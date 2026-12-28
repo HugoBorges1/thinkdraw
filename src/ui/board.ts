@@ -81,7 +81,7 @@ export class Board {
     this.resize()
   }
 
-  destroy() { this.off.forEach((f) => f()); cancelAnimationFrame(this.frame) }
+  destroy() { this.off.forEach((f) => f()); setImageListener(() => {}); cancelAnimationFrame(this.frame) }
   get busy() { return !!this.mode }
 
   private resize() {

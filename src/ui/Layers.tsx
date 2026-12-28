@@ -12,7 +12,7 @@ const LAYER = 'application/x-prancheta-camada', OBJECT = 'application/x-pranchet
 /** Acima disso a lista de uma camada mostra só os primeiros: ninguém acha nada rolando milhares de linhas. */
 const MANY = 200
 
-export function labelOf(e: El): string {
+function labelOf(e: El): string {
   const text = 'text' in e ? e.text.replace(/\s+/g, ' ').trim() : ''
   if (e.type === 'board') return `Portal: ${boardCard(e.board)?.name ?? text}`
   if (text) return text.slice(0, 60)

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { calm, prefs } from '../state/prefs'
 
-export const GLASS = 'M25.2 46.5C25.2 40.5 14.5 36.5 14.5 24.5A17.500 17.500 0 0 1 49.5 24.5C49.500 36.5 38.800 40.5 38.8 46.5Z'
+const GLASS = 'M25.2 46.5C25.2 40.5 14.5 36.5 14.5 24.5A17.500 17.500 0 0 1 49.5 24.5C49.500 36.5 38.800 40.5 38.8 46.5Z'
 
 /** Marca do app: a lâmpada com um lápis no lugar do filamento. */
 export const Mark = () => (

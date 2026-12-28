@@ -42,10 +42,10 @@ function Look() {
   const p = usePrefs()
   return (
     <>
-      <Row title="Tema" hint={keyOf('tema') ? `${keyOf('tema')} alterna a qualquer momento.` : undefined}><Seg label="Tema" value={p.theme} options={[['perola', 'Pérola'], ['noite', 'Noite'], ['sistema', 'Do Windows']]} change={(theme) => setPrefs({ theme })} /></Row>
+      <Row title="Tema" hint={keyOf('tema') ? `${keyOf('tema')} alterna a qualquer momento.` : undefined}><Seg label="Tema" value={p.theme} options={[['perola', 'Pérola'], ['noite', 'Noite'], ['sistema', 'Do sistema']]} change={(theme) => setPrefs({ theme })} /></Row>
       <Row title="Nomes na barra lateral" hint="O nome de cada ferramenta embaixo do símbolo. Em janelas baixas, some para caber."><Switch label="Nomes na barra lateral" on={p.names} change={(names) => setPrefs({ names })} /></Row>
       <Row title="Dica no rodapé" hint="Diz o que dá para fazer com a ferramenta ou a seleção atual."><Switch label="Dica no rodapé" on={p.hints} change={(hints) => setPrefs({ hints })} /></Row>
-      <Row title="Animações" hint="Reduzidas trocam os movimentos por mudanças imediatas."><Seg label="Animações" value={p.motion} options={[['completas', 'Completas'], ['reduzidas', 'Reduzidas'], ['sistema', 'Do Windows']]} change={(motion) => setPrefs({ motion })} /></Row>
+      <Row title="Animações" hint="Reduzidas trocam os movimentos por mudanças imediatas."><Seg label="Animações" value={p.motion} options={[['completas', 'Completas'], ['reduzidas', 'Reduzidas'], ['sistema', 'Do sistema']]} change={(motion) => setPrefs({ motion })} /></Row>
       <Row title="Transparência" hint="Painéis translúcidos, com o desenho aparecendo por trás."><Switch label="Transparência" on={p.glass} change={(glass) => setPrefs({ glass })} /></Row>
       <Row title="Névoa em movimento" hint="A lua e a névoa da tela inicial."><Switch label="Névoa em movimento" on={p.mist} change={(mist) => setPrefs({ mist })} /></Row>
       <Row title="Cena de abertura" hint="A lâmpada que se desenha ao abrir o app."><Switch label="Cena de abertura" on={p.splash} change={(splash) => setPrefs({ splash })} /></Row>

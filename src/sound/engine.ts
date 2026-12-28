@@ -1,5 +1,5 @@
 import { prefs } from '../state/prefs'
-import type { Choice, EventId, Tuning } from './events'
+import type { EventId, Tuning } from './events'
 import { useMine } from './mine'
 import { render, renderOpening, type OpeningId, type SoundId } from './synth'
 
@@ -78,7 +78,6 @@ export function som(event: EventId) {
   last.set(event, now)
   void play(s.events[event])
 }
-export const isSilent = (c: Choice) => c === 'nenhum'
 
 let jingle: { src: AudioBufferSourceNode; gain: GainNode } | null = null
 /** Para a música de abertura com uma descida curta, sem estalo. */

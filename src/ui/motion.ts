@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { calm } from '../state/prefs'
 
 /** Curvas da casa: `OUT` para entrar e sair, `MOVE` para trocar de lugar. Nada que a pessoa inicia passa de 300 ms. */
-export const OUT = 'cubic-bezier(0.23, 1, 0.32, 1)', MOVE = 'cubic-bezier(0.77, 0, 0.175, 1)'
+const OUT = 'cubic-bezier(0.23, 1, 0.32, 1)', MOVE = 'cubic-bezier(0.77, 0, 0.175, 1)'
 
 /**
  * Saída suave de menus, janelas e painéis. O React tira o elemento na hora; quem some aos poucos é uma cópia,

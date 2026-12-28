@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { copyFile, lstat, mkdir, readdir, readFile, rename, rm, rmdir, utimes, writeFile } from 'node:fs/promises'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { constants } from 'node:fs'
+import { access, copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat, utimes, writeFile } from 'node:fs/promises'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type { BoardInfo, Credit, LibItem, LibraryMeta, LibraryState, Relation } from './api'
 
 const EXT = '.thinkdraw'
@@ -28,18 +29,22 @@ interface FileRec { mtimeMs: number; size: number; created: number; board: Summa
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isId = (v: unknown): v is string => typeof v === 'string' && ID.test(v)
+/** Alguns sistemas de arquivos do Linux não guardam a data de criação e respondem zero. */
+const bornAt = (st: { birthtimeMs: number; mtimeMs: number }) => st.birthtimeMs || st.mtimeMs
 const newId = () => randomUUID().slice(0, 12)
 const errCode = (e: unknown) => (e as NodeJS.ErrnoException | null)?.code
-/** O Windows não diferencia maiúsculas em nomes de arquivo. */
+/** O Windows não diferencia maiúsculas em nomes de arquivo. No Linux também não deixamos dois nomes que lá se confundiriam. */
 const key = (name: string) => name.toUpperCase()
 
 let serial = 0
 /** Grava por inteiro ou não grava: uma queda no meio nunca deixa o arquivo pela metade. */
 export async function writeSafe(path: string, content: string | Uint8Array) {
-  const tmp = `${path}.${process.pid}-${++serial}.tmp`
+  // Trocar o arquivo por outro não pode desfazer um link, afrouxar permissões nem passar por cima de um somente leitura.
+  const to = await realpath(path).catch(() => path), old = await stat(to).catch(() => null), tmp = `${to}.${process.pid}-${++serial}.tmp`
+  if (old) await access(to, constants.W_OK)
   try {
-    await writeFile(tmp, content, { flush: true })
-    await rename(tmp, path)
+    await writeFile(tmp, content, { flush: true, ...(old ? { mode: old.mode & 0o777 } : {}) })
+    await rename(tmp, to)
   } catch (e) {
     await rm(tmp, { force: true })
     throw e
@@ -48,8 +53,8 @@ export async function writeSafe(path: string, content: string | Uint8Array) {
 
 const FAILURES: Record<string, string> = {
   ENOSPC: 'O disco está cheio. Libere espaço e tente de novo.',
-  EPERM: 'O Windows não deixou mexer neste arquivo. Veja se ele está aberto em outro programa ou protegido contra gravação.',
-  EACCES: 'O Windows não deixou mexer neste arquivo. Veja se você tem permissão nesta pasta.',
+  EPERM: 'O sistema não deixou mexer neste arquivo. Veja se ele está aberto em outro programa ou protegido contra gravação.',
+  EACCES: 'O sistema não deixou mexer neste arquivo. Veja se você tem permissão nesta pasta.',
   EBUSY: 'O arquivo está em uso por outro programa. Feche-o e tente de novo.',
   ENOENT: 'O arquivo ou a pasta não existe mais.',
   EEXIST: 'Já existe um arquivo com esse nome.',
@@ -169,8 +174,6 @@ function checkRec(v: unknown): FileRec | null {
   return { mtimeMs: v.mtimeMs, size: v.size, created: v.created, board: b as Summary | null }
 }
 
-export type Library = ReturnType<typeof openLibrary>
-
 export function openLibrary(opts: { root: string; cacheFile: string; trash: (path: string) => Promise<void> }) {
   const root = resolve(opts.root)
   let files: Map<string, FileRec> | null = null
@@ -270,13 +273,13 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
         let raw: Raw | null
         // Arquivo travado por outro programa não é arquivo perdido: vale o que já se sabia dele.
         try { raw = await readBoard(path, st.size) } catch { if (was) next.set(path, was); continue }
-        rec = { mtimeMs: st.mtimeMs, size: st.size, created: st.birthtimeMs, board: raw && summarize(raw, isId(raw.id) ? raw.id : '') }
+        rec = { mtimeMs: st.mtimeMs, size: st.size, created: bornAt(st), board: raw && summarize(raw, isId(raw.id) ? raw.id : '') }
         dirty = true
         if (raw && !isId(raw.id)) await stamp(path, rec, raw)
       }
-      birth.set(path, st.birthtimeMs)
+      birth.set(path, bornAt(st))
       // Cada gravação troca o arquivo por outro e zera a data de criação; vale a mais antiga conhecida.
-      rec.created = Math.min(rec.created, st.birthtimeMs, born.get(rec.board?.id ?? '') ?? Infinity)
+      rec.created = Math.min(rec.created, bornAt(st), born.get(rec.board?.id ?? '') ?? Infinity)
       next.set(path, rec)
     }
 
@@ -331,7 +334,7 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
     const known = files!.get(path)
     await writeSafe(path, content)
     const st = await lstat(path)
-    files!.set(path, { mtimeMs: st.mtimeMs, size: st.size, created: known?.created ?? st.birthtimeMs, board: summarize(raw, id) })
+    files!.set(path, { mtimeMs: st.mtimeMs, size: st.size, created: known?.created ?? bornAt(st), board: summarize(raw, id) })
     index.set(id, path)
     shown.add(id)
     dirty = true
@@ -419,6 +422,14 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
     read: queue(async (id: string): Promise<{ info: BoardInfo; text: string }> => {
       const path = await locate(id)
       return { info: info(path), text: await readFile(path, 'utf8') }
+    }),
+
+    /** Id do board guardado neste caminho, ou nulo se o arquivo não for daqui. Atalhos no meio do caminho não atrapalham. */
+    idAt: queue(async (path: string): Promise<string | null> => {
+      await scan()
+      const real = (p: string) => realpath(p).catch(() => resolve(p)), rel = relative(await real(root), await real(path))
+      for (const [id, p] of index) if (!relative(relative(root, p), rel)) return id
+      return null
     }),
 
     save: queue(async ({ id, name, folder, text }: { id: string; name: string; folder: string; text: string }): Promise<BoardInfo> => {

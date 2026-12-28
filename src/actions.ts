@@ -29,11 +29,11 @@ function copyStyle() {
   toast('Estilo copiado')
 }
 
-export const setTheme = (theme: 'perola' | 'noite') => setPrefs({ theme })
+const setTheme = (theme: 'perola' | 'noite') => setPrefs({ theme })
 
 /** Último ponto clicado: é de lá que o tema novo se espalha. */
 let from = { x: innerWidth / 2, y: 0 }
-/** Põe as preferências em vigor e acompanha as mudanças, feitas aqui ou no Windows. */
+/** Põe as preferências em vigor e acompanha as mudanças, feitas aqui ou no sistema. */
 export function loadPrefs() {
   const root = document.documentElement
   const marks = () => {

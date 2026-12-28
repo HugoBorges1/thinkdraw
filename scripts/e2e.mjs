@@ -1,14 +1,20 @@
 // Testa o app de verdade: abre o Electron e usa mouse e teclado como uma pessoa.
 import assert from 'node:assert/strict'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { _electron } from 'playwright-core'
 import electron from 'electron'
 
 const shots = 'test-results'
 mkdirSync(shots, { recursive: true })
 const only = process.argv[2]
+const windows = process.platform === 'win32'
+/** A fonte da interface não vai para o repositório: quem não a tem vê Barlow, e está certo assim. */
+const titan = readdirSync('src/assets/titan-stele').some((f) => f.endsWith('.otf'))
+/** Uma fonte instalada, com negrito, para testar as fontes do computador. */
+const SYSTEM = windows ? { family: 'Georgia', ps: 'Georgia', bold: 'Georgia-Bold' } : { family: 'DejaVu Sans', ps: 'DejaVuSans', bold: 'DejaVuSans-Bold' }
 
 const rootOf = (dir) => join(dir, 'boards')
 /** Cada teste usa uma pasta de boards própria: a pasta Documentos do usuário nunca é tocada. */
@@ -101,7 +107,6 @@ const flows = {
     await k.press('Delete'); [{ elements: e }] = await saved(t, dir); assert.equal(e.length, 5)
     // conexão rápida: clicar na bolinha à direita da forma
     await page.mouse.click(440, 215)
-    const box = e[0]; void box
     await page.mouse.click(604, 245); await k.type('Novo'); await k.press('Escape')
     ;[{ elements: e }] = await saved(t, dir)
     assert.equal(e.length, 7, 'criou forma e seta'); assert.ok(e.some((x) => x.text === 'Novo'))
@@ -303,7 +308,7 @@ const flows = {
     assert.equal(JSON.parse(readFileSync(join(rootOf(dir), 'icones.json'), 'utf8')).length, 2, 'nenhum ícone perdido')
     await t.quit()
     // pasta em unidade desconectada: explica e deixa trocar
-    t = await open(dir); await t.quit(); writeFileSync(join(dir, 'config.json'), JSON.stringify({ root: 'Q:\\\\nao-existe\\\\boards' }))
+    t = await open(dir); await t.quit(); writeFileSync(join(dir, 'config.json'), JSON.stringify({ root: windows ? 'Q:\\\\nao-existe\\\\boards' : '/proc/nao-existe/boards' }))
     t = await open(dir, '--manter-config'); ({ page } = t); await page.waitForSelector('.broken:has-text("Usar outra pasta")'); await t.shot('sem-pasta')
     await t.stub(rootOf(dir)); await page.click('.broken button:has-text("Usar outra pasta")'); await page.waitForSelector('.card'); await t.quit()
   },
@@ -346,18 +351,18 @@ const flows = {
   async fontes(dir) {
     const t = await open(dir), { page } = t, k = page.keyboard
     const wide = (id, s = 'Largura') => page.evaluate(([f, x]) => { const c = document.createElement('canvas').getContext('2d'); c.font = `40px ${f}`; return c.measureText(x).width }, [id, s])
-    assert.ok(await page.evaluate(() => [...document.fonts].some((f) => f.family === 'Interface' && f.status === 'loaded')), 'fonte da interface')
+    assert.equal(await page.evaluate(() => [...document.fonts].some((f) => f.family === 'Interface' && f.status === 'loaded')), titan, 'fonte da interface')
     await newBoard(t); await k.press('r'); await drag(page, [420, 200], [720, 320]); await k.press('Enter'); await k.type('Ação em Georgia'); await k.press('Escape')
     await page.click('.font-more'); await page.waitForSelector('.font-list h2:has-text("Deste computador")'); assert.ok(await page.locator('.family').count() > 20); await page.waitForTimeout(300); await t.shot('fontes')
     assert.equal(await page.locator('.family:has-text("Titan Stele")').count(), await page.evaluate(async () => +(await queryLocalFonts()).some((f) => f.family === 'Titan Stele')), 'a fonte da interface não é oferecida para desenhos')
-    await page.fill('.fonts .find input', 'georgia'); await page.click('.family button:has-text("Georgia")'); await page.waitForTimeout(400)
-    let e = (await saved(t, dir))[0].elements[0]; assert.equal(e.font, 'f:Georgia')
-    assert.ok(Math.abs(await wide('"f:Georgia"') - await wide('Georgia')) < 0.1, 'mede com a fonte certa')
-    await page.click('.faces button:text-is("Bold")'); await page.waitForTimeout(300); assert.equal((await saved(t, dir))[0].elements[0].font, 'f:Georgia-Bold'); await t.shot('fonte-aplicada')
-    // PDF com fonte do Windows: embutida nos dados e, para as que não permitem, só pelo nome
+    await page.fill('.fonts .find input', SYSTEM.family.toLowerCase()); await page.locator('.family button', { has: page.locator(`span:text-is("${SYSTEM.family}")`) }).click(); await page.waitForTimeout(400)
+    let e = (await saved(t, dir))[0].elements[0]; assert.equal(e.font, `f:${SYSTEM.ps}`)
+    assert.ok(Math.abs(await wide(`"f:${SYSTEM.ps}"`) - await wide(`"${SYSTEM.family}"`)) < 0.1, 'mede com a fonte certa')
+    await page.click('.faces button:text-is("Bold")'); await page.waitForTimeout(300); assert.equal((await saved(t, dir))[0].elements[0].font, `f:${SYSTEM.bold}`); await t.shot('fonte-aplicada')
+    // PDF com fonte do computador: embutida nos dados e, para as que não permitem, só pelo nome
     await t.stub(join(dir, 'g.pdf')); await t.app.evaluate(({ shell }) => { shell.showItemInFolder = () => {} }); await k.press('Escape'); await k.press('Control+a'); await k.press('Control+e'); await page.click('.export button:text-is("PDF")'); await page.click('.export .primary'); await page.waitForSelector('dialog', { state: 'detached' })
-    await t.stub(join(dir, 'l.pdf')); await page.evaluate(() => window.prancheta.exportPdf('l', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 60"><style>@font-face{font-family:"f:Georgia-Bold";src:local("Georgia-Bold")}</style><text x="10" y="40" font-size="30" font-family="&quot;f:Georgia-Bold&quot;">Ação local</text></svg>', 300, 60))
-    for (const f of ['g', 'l']) assert.match(readFileSync(join(dir, `${f}.pdf`), 'latin1'), /FontName\s*\/[A-Z]{6}\+Georgia-Bold/, `${f}: Georgia no PDF`)
+    await t.stub(join(dir, 'l.pdf')); await page.evaluate((ps) => window.prancheta.exportPdf('l', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 60"><style>@font-face{font-family:"f:${ps}";src:local("${ps}")}</style><text x="10" y="40" font-size="30" font-family="&quot;f:${ps}&quot;">Ação local</text></svg>`, 300, 60), SYSTEM.bold)
+    for (const f of ['g', 'l']) assert.match(readFileSync(join(dir, `${f}.pdf`), 'latin1'), new RegExp(`FontName\\s*/[A-Z]{6}\\+${SYSTEM.bold}`), `${f}: fonte no PDF`)
     if (!(await page.locator('.panel.fonts').count())) await page.click('.font-more')
     // trazer um arquivo de fonte sem instalar (uma fonte livre, com outro nome interno)
     const { createRequire } = await import('node:module'), free = createRequire(import.meta.url).resolve('@fontsource/barlow/files/barlow-latin-700-normal.woff2')
@@ -420,7 +425,7 @@ const flows = {
     const t = await open(dir), { page } = t, k = page.keyboard
     await page.click('.card:has-text("Da versão antiga") .open'); await page.waitForSelector('.stage canvas'); await page.waitForTimeout(400); await k.press('o'); await drag(page, [700, 500], [800, 580]); await saved(t, dir)
     assert.deepEqual(files(dir), [old], 'continua no mesmo arquivo'); assert.equal(JSON.parse(readFileSync(old, 'utf8')).pages[0].elements.length, 2)
-    await t.quit(); const u = await open(dir, old); await u.page.waitForSelector('.docname:has-text("Da versão antiga")'); assert.equal(await u.page.locator('.state').count(), 0, 'abre como board pelo Explorer'); assert.deepEqual(u.errors, []); await u.quit()
+    await t.quit(); const u = await open(dir, windows ? old : pathToFileURL(old).href); await u.page.waitForSelector('.docname:has-text("Da versão antiga")'); assert.equal(await u.page.locator('.state').count(), 0, 'abre como board pelo gerenciador de arquivos'); assert.deepEqual(u.errors, []); await u.quit()
   },
   /** Faz o tutorial do começo ao fim, seguindo só o que o cartão pede. */
   async tutorial(dir) {
@@ -441,7 +446,7 @@ const flows = {
     let t = await open(dir), { page } = t, k = page.keyboard
     const row = (id) => page.locator(`#tecla-${id}`)
     await newBoard(t)
-    // dicas: nome, tecla e explicação, sem a dica do Windows junto
+    // dicas: nome, tecla e explicação, sem a dica do sistema junto
     await page.hover('.rail [data-sinal="link"]'); await page.waitForSelector('.tip:has-text("Conector")'); assert.match(await page.textContent('.tip'), /ConectorA.*Liga duas formas/); assert.equal(await page.getAttribute('.rail [data-sinal="link"]', 'title'), null); await t.shot('dica'); await page.mouse.move(700, 500); await page.waitForSelector('.tip', { state: 'detached' }); assert.equal(await page.getAttribute('.rail [data-sinal="link"]', 'title'), 'Conector')
     assert.match(await page.textContent('.hintbar'), /Clique para selecionar/); await k.press('r'); assert.match(await page.textContent('.hintbar'), /Arraste na folha/); await k.press('Escape')
     await k.press('?'); await page.waitForSelector('.keyboard'); await page.waitForTimeout(250); await t.shot('atalhos')
@@ -461,8 +466,8 @@ const flows = {
   async acesso(dir) {
     const t = await open(dir), { page } = t, k = page.keyboard, body = () => page.evaluate(() => getComputedStyle(document.body).fontFamily)
     await newBoard(t, 1); await k.press('Control+,'); await page.click('#aj-acesso'); await page.waitForTimeout(300); await t.shot('acesso')
-    for (const [name, family] of [['Atkinson Hyperlegible', 'Atkinson'], ['OpenDyslexic', 'OpenDyslexic'], ['Segoe UI', 'Segoe']]) { await page.click(`.faces-grid button:has-text("${name}")`); assert.match(await body(), new RegExp(family)) }
-    await page.selectOption('[aria-label="Outra fonte do computador"]', 'Georgia'); assert.match(await body(), /Georgia/); assert.match(await page.evaluate(() => getComputedStyle(document.querySelector('.docname')).fontFamily), /Georgia/)
+    for (const [name, family] of [['Atkinson Hyperlegible', 'Atkinson'], ['OpenDyslexic', 'OpenDyslexic'], windows ? ['Segoe UI', 'Segoe'] : ['Fonte do sistema', 'system-ui']]) { await page.click(`.faces-grid button:has-text("${name}")`); assert.match(await body(), new RegExp(family)) }
+    await page.selectOption('[aria-label="Outra fonte do computador"]', SYSTEM.family); for (const f of [await body(), await page.evaluate(() => getComputedStyle(document.querySelector('.docname')).fontFamily)]) assert.ok(f.includes(SYSTEM.family))
     await page.click('.faces-grid button:has-text("Atkinson")')
     // daltonismo muda folha, painéis e exportação
     const hue = () => page.evaluate(() => getComputedStyle(document.querySelector('.tones span')).borderColor + getComputedStyle(document.querySelectorAll('.tones span')[6]).borderColor), before = await hue()
@@ -522,7 +527,6 @@ const flows = {
     await page.mouse.move(700, 420); await page.keyboard.down('Space'); await page.mouse.down()
     console.log('  mover a tela (2000 elementos à vista):', await measure(wiggle)); await page.mouse.up(); await page.keyboard.up('Space')
     await page.keyboard.press('Control+0'); await page.waitForTimeout(300)
-    const at = await page.evaluate(() => null); void at
     await page.keyboard.press('Control+a'); await page.mouse.move(700, 420); await page.mouse.down()
     console.log('  arrastar tudo em 100%:', await measure(wiggle)); await page.mouse.up()
     assert.deepEqual(t.errors, []); await t.quit()
@@ -530,10 +534,13 @@ const flows = {
 }
 
 const names = only ? [only] : Object.keys(flows).filter((n) => n !== 'desempenho')
-const results = await Promise.all(names.map(async (name) => {
+/** Cada roteiro abre um app inteiro: roda junto só o que a máquina aguenta. */
+const queue = [...names], results = []
+const run = async (name) => {
   const dir = mkdtempSync(join(tmpdir(), 'prancheta-'))
   try { await Promise.race([flows[name](dir), new Promise((_, no) => setTimeout(() => no(new Error('demorou demais')), 60000).unref())]); console.log('ok   ', name); return true }
   catch (e) { console.log('FALHA', name, '\n', e.stack?.split('\n').slice(0, 12).join('\n')); return false }
-  finally { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) } catch { /* o Windows ainda segura a pasta */ } }
-}))
+  finally { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) } catch { /* o sistema ainda segura a pasta */ } }
+}
+await Promise.all(Array.from({ length: Math.max(2, availableParallelism() - 1) }, async () => { while (queue.length) results.push(await run(queue.shift())) }))
 process.exit(results.every(Boolean) ? 0 : 1)

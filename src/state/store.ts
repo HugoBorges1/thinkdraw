@@ -14,7 +14,7 @@ import type { El, Head, Layer, Page, Pt, Rect, Route, ShapeKind, Style } from '.
 
 export type Tool = 'select' | 'hand' | 'shape' | 'text' | 'link' | 'line' | 'draw' | 'eraser'
 export interface Camera { x: number; y: number; z: number }
-export type Dialog = null | 'comandos' | 'texto' | 'exportar' | 'novo' | 'modelo' | 'ajustes' | 'ajuda'
+type Dialog = null | 'comandos' | 'texto' | 'exportar' | 'novo' | 'modelo' | 'ajustes' | 'ajuda'
 export type SettingsTab = 'aparencia' | 'acesso' | 'quadro' | 'sons' | 'atalhos' | 'boards' | 'sobre'
 export type Drawer = null | 'formas' | 'icones' | 'camadas'
 /** Documento aberto. Com `library`, é um board da pasta de boards e se salva sozinho. */
@@ -81,10 +81,10 @@ export const useApp = create<State>(() => ({
 export const get = useApp.getState
 export const set = useApp.setState
 
-export const HOME: Camera = { x: 0, y: 0, z: 1 }
+const HOME: Camera = { x: 0, y: 0, z: 1 }
 export const elementsOf = (s: State): El[] => s.pages.find((p) => p.id === s.page)?.elements ?? []
 export const elements = () => elementsOf(get())
-export const pageOf = (s: State): Page => s.pages.find((p) => p.id === s.page) ?? s.pages[0]
+const pageOf = (s: State): Page => s.pages.find((p) => p.id === s.page) ?? s.pages[0]
 export const layersOf = (s: State): Layer[] => pageOf(s).layers ?? []
 /** Camada em que se desenha: a escolhida ou, sem escolha, a mais alta que aceita desenho. */
 export const activeLayer = (s: State): string => {
@@ -125,7 +125,7 @@ export function change(fn: (list: El[]) => El[], extra: Partial<State> = {}, mer
   set({ pages: withElements(s, next), past: joined ? s.past : [...s.past, snap(s)].slice(-LIMIT), future: [], ...extra })
 }
 
-export function changePages(fn: (pages: Page[]) => Page[], extra: Partial<State> = {}) {
+function changePages(fn: (pages: Page[]) => Page[], extra: Partial<State> = {}) {
   const s = get()
   lastMerge = null
   set({ pages: fn(s.pages), past: [...s.past, snap(s)].slice(-LIMIT), future: [], ...extra })
@@ -175,7 +175,7 @@ export function movers(ids: string[], list = elements()): Set<string> {
 // ---- Edição ----------------------------------------------------------------
 
 /** Só os que podem ser mudados: fora os bloqueados, os ocultos e os de camadas bloqueadas. */
-const free = (ids: string[]) => { const list = elements(); return ids.filter((id) => { const e = list.find((x) => x.id === id); return !!e && isFree(e) }) }
+const free = (ids: string[]) => { const ok = new Set(elements().filter(isFree).map((e) => e.id)); return ids.filter((id) => ok.has(id)) }
 
 export const patch = (ids: string[], fn: (e: El) => El, merge?: string) => {
   const has = new Set(ids)
@@ -272,14 +272,15 @@ export function order(to: 'front' | 'back' | 'up' | 'down') {
 }
 
 export type AlignTo = 'left' | 'cx' | 'right' | 'top' | 'cy' | 'bottom'
-function moveBoxes(delta: (r: Rect, all: Rect) => Pt) {
+function moveBoxes(delta: (r: Rect, all: Rect, id: string) => Pt) {
   const boxes = selected().filter(isBox), all = union(boxes.map(boxBounds))
   const by = new Map<string, Pt>()
   for (const e of boxes) {
-    const d = delta(boxBounds(e), all)
+    const d = delta(boxBounds(e), all, e.id)
     for (const id of movers([e.id])) if (!by.has(id) || id === e.id) by.set(id, d)
   }
-  change((list) => list.map((e) => { const d = by.get(e.id); return d ? translate(e, d.x, d.y, new Set(by.keys())) : e }))
+  const moved = new Set(by.keys())
+  change((list) => list.map((e) => { const d = by.get(e.id); return d ? translate(e, d.x, d.y, moved) : e }))
 }
 export function align(to: AlignTo) {
   moveBoxes((r, a) => ({
@@ -289,14 +290,14 @@ export function align(to: AlignTo) {
 }
 export function distribute(axis: 'x' | 'y') {
   const size = axis === 'x' ? 'w' : 'h'
-  const rects = selected().filter(isBox).map(boxBounds).sort((a, b) => a[axis] - b[axis])
+  const rects = selected().filter(isBox).map((e) => ({ id: e.id, ...boxBounds(e) })).sort((a, b) => a[axis] - b[axis])
   if (rects.length < 3) return
   const first = rects[0], last = rects[rects.length - 1]
   const gap = (last[axis] + last[size] - first[axis] - rects.reduce((t, r) => t + r[size], 0)) / (rects.length - 1)
   const at = new Map<string, number>()
   let p = first[axis]
-  for (const r of rects) { at.set(`${r.x},${r.y}`, p - r[axis]); p += r[size] + gap }
-  moveBoxes((r) => { const d = at.get(`${r.x},${r.y}`) ?? 0; return axis === 'x' ? { x: d, y: 0 } : { x: 0, y: d } })
+  for (const r of rects) { at.set(r.id, p - r[axis]); p += r[size] + gap }
+  moveBoxes((_r, _all, id) => { const d = at.get(id) ?? 0; return axis === 'x' ? { x: d, y: 0 } : { x: 0, y: d } })
 }
 
 /** Reorganiza a seleção (ou a página toda) em camadas. */
@@ -407,7 +408,7 @@ export function loadPages(pages: Page[], doc: Current, path: string | null = nul
 export const viewport = { x: 0, y: 0, w: 800, h: 600 }
 export const toWorld = (p: Pt, c = camera()): Pt => ({ x: p.x / c.z + c.x, y: p.y / c.z + c.y })
 export const toScreen = (p: Pt, c = camera()): Pt => ({ x: (p.x - c.x) * c.z, y: (p.y - c.y) * c.z })
-export const MIN_ZOOM = 0.05, MAX_ZOOM = 12
+const MIN_ZOOM = 0.05, MAX_ZOOM = 12
 
 export function zoomAt(z: number, at: Pt = { x: viewport.w / 2, y: viewport.h / 2 }) {
   const c = camera(), w = toWorld(at, c), nz = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z))
@@ -415,7 +416,7 @@ export function zoomAt(z: number, at: Pt = { x: viewport.w / 2, y: viewport.h / 
 }
 let glide = 0
 /** Leva a câmera até lá com um movimento curto. Qualquer gesto do usuário interrompe. */
-export function moveCamera(to: Camera) {
+function moveCamera(to: Camera) {
   cancelAnimationFrame(glide)
   const from = camera(), page = get().page
   if (calm() || document.hidden) { setCamera(to); return }

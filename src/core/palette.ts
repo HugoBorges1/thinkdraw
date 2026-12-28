@@ -60,7 +60,7 @@ export interface OtherFont { ps: string; family: string; style: string }
 const others = new Map<string, OtherFont>()
 export function knowFonts(list: Iterable<OtherFont>) { for (const f of list) others.set(f.ps, f) }
 export const isFont = (v: unknown): v is FontName => typeof v === 'string' && (Object.hasOwn(FONTS, v) || /^f:[^"\\<>{};\x00-\x1f]{1,120}$/.test(v))
-export const fontName = (f: OtherFont) => (/^(regular|normal|book|roman)$/i.test(f.style) ? f.family : `${f.family} ${f.style}`)
+const fontName = (f: OtherFont) => (/^(regular|normal|book|roman)$/i.test(f.style) ? f.family : `${f.family} ${f.style}`)
 
 export function fontInfo(id: FontName): FontInfo {
   if (Object.hasOwn(FONTS, id)) return FONTS[id]

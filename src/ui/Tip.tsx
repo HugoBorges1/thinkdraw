@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 interface Shown { name: string; key: string; about: string; at: DOMRect; side: boolean }
 /**
  * Dica única para o app inteiro: nome, tecla e o que faz. Lê o `title` de qualquer elemento
- * (e o retira enquanto o ponteiro está em cima, para a dica do Windows não aparecer junto).
+ * (e o retira enquanto o ponteiro está em cima, para a dica do sistema não aparecer junto).
  */
 export function Tip() {
   const [tip, setTip] = useState<Shown | null>(null), box = useRef<HTMLDivElement>(null)

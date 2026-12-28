@@ -3,8 +3,16 @@ dist/
 release/
 test-results/
 *.log
+
+# Do sistema e do editor de cada um
 .DS_Store
 Thumbs.db
+.vscode/
+.idea/
+.env*
+
+# Imagens guardadas só para consulta, que nenhum documento usa
+docs/local/
 
 # A licença da Titan Stele permite usá-la no app, mas não publicar o arquivo da fonte.
 src/assets/titan-stele/*.otf

@@ -5,6 +5,7 @@ import { build, EXAMPLE, parse } from '../core/dsl'
 import { center } from '../core/geometry'
 import { translate } from '../core/model'
 import { toSvg, visualBounds } from '../core/svg'
+import { plain } from '../core/text'
 import type { Finish } from '../core/types'
 import { hereFolder, newBoard, openBoard } from '../boards'
 import { exportDrawing, inlineImages, type ExportOptions } from '../files'
@@ -47,7 +48,6 @@ export function Dialogs() {
   return null
 }
 
-const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 function Palette() {
   const [q, setQ] = useState(''), [at, setAt] = useState(0), list = useRef<HTMLUListElement>(null)

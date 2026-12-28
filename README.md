@@ -1,92 +1,216 @@
-# ThinkDraw
+<div align="center">
 
-Boards para Windows: do rascunho à arquitetura de software, conectados entre si. Roda no seu computador, sem conta. Só a busca de ícones na web usa a internet.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/abertura-escuro.svg">
+  <img src="docs/abertura-claro.svg" width="320" alt="A light bulb draws itself with a pencil inside, then lights up above the name ThinkDraw">
+</picture>
 
-Já se chamou Prancheta: arquivos `.prancheta`, a pasta de boards e os ajustes de quem usava continuam funcionando.
+**A whiteboard for quick sketches, flowcharts and software architecture.**<br>
+It runs on your computer, saves plain files and needs no account.
 
-![Home do ThinkDraw no tema noite](docs/home.png)
+[Download](https://github.com/HugoBorges1/thinkdraw/releases/latest) &nbsp;|&nbsp; [Install](#install) &nbsp;|&nbsp; [How it works](#how-it-works) &nbsp;|&nbsp; [Contribute](#contributing) &nbsp;|&nbsp; [Leia em português](README.pt-BR.md)
 
-## O que faz
+[![Tests](https://github.com/HugoBorges1/thinkdraw/actions/workflows/tests.yml/badge.svg)](https://github.com/HugoBorges1/thinkdraw/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/HugoBorges1/thinkdraw)](https://github.com/HugoBorges1/thinkdraw/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**Boards**
-- **Comece em branco** ou por um modelo (`Ctrl+N`).
-- **Home** com miniaturas, coleções, favoritos e busca por nome ou por texto dentro dos desenhos.
-- **Conexões.** Coloque um portal (`Shift+B`) e veja um board dentro do outro, ligue qualquer forma a um board (`Shift+L`) ou conecte dois boards arrastando no **Mapa**.
-- **Salvamento automático** em `Documentos\ThinkDraw`. Cada board é um arquivo `.thinkdraw`, e cada coleção é uma pasta. Dá para mudar o lugar na home.
+</div>
 
-**Ícones**
-- **Biblioteca pessoal** (`I`): importe SVG, PNG, JPG ou WebP, ou guarde um pedaço do seu desenho para usar de novo.
-- **Busca na web** pelo catálogo aberto [Iconify](https://iconify.design). Um clique guarda o ícone na sua biblioteca, com autor e licença.
-- Ícones de uma cor só aceitam a cor do traço. "Copiar créditos dos ícones" monta a lista de autores.
+![A system architecture drawn in ThinkDraw](docs/arquitetura.png)
 
-**Desenho**
-- **Camadas** (`C`): crie, renomeie, reordene, oculte e bloqueie, ou arraste objetos de uma para outra.
-- **Qualquer fonte:** todas as instaladas no Windows, mais arquivos TTF, OTF ou WOFF que você trouxer. O SVG leva a fonte junto quando o autor dela permite.
-- **Três acabamentos:** o mesmo desenho pode ser rascunho, caneta ou técnico.
-- **30 formas**, conectores que desviam do que está no caminho, páginas, grupos e alinhamento.
-- **Diagrama por texto** (`Ctrl+M`): escreva `Site -> API (api): HTTPS`. Também lê fluxogramas Mermaid.
-- **Exporta** PNG, SVG e PDF.
+> [!NOTE]
+> The interface is in Brazilian Portuguese for now. An English translation is the most wanted [contribution](#contributing).
 
-![Mapa de conexões entre boards](docs/mapa.png)
+## What you can do
 
-![Arquitetura de sistema feita no ThinkDraw](docs/arquitetura.png)
+**Draw and connect**
+- 30 shapes for flowcharts and architecture, freehand drawing, text and images.
+- Connectors follow the shapes, route around obstacles and keep parallel arrows apart.
+- The **+** beside a shape creates the next one already connected. The button next to it lets you pick which shape.
+- Three finishes for the same drawing: sketch, pen and technical.
 
-**Fácil de aprender**
-- **Tutorial guiado** de dois minutos, feito num board de verdade. Ele avança quando você acerta.
-- **Central de ajuda** (`F1`) com o passo a passo das tarefas e o significado de cada símbolo.
-- A barra lateral mostra o nome de cada ferramenta, e o rodapé diz o que dá para fazer agora.
+**Write a diagram instead of drawing it**
+- `Client -> API: HTTPS` becomes two connected boxes, laid out for you. Mermaid flowcharts work too.
 
-**Acessibilidade e atalhos** (`Ctrl+,`)
-- Fonte da interface (inclusive Atkinson Hyperlegible, OpenDyslexic ou qualquer uma do computador), tamanho de 85% a 150%, letras espaçadas e contraste alto.
-- **Paletas para daltonismo** (deuteranopia, protanopia, tritanopia e tons de cinza), buscadas com um simulador de visão e conferidas em teste. Valem para a folha, os painéis e a exportação.
-- **Atalhos configuráveis** (`?`): um teclado mostra o que cada tecla faz, e qualquer ação pode ganhar outra combinação.
+**Keep many boards organized**
+- Collections, favorites, search by name or by the text inside drawings, and layers and pages in each board.
+- **Portals** show one board inside another and take you there. The **map** shows how all of them connect.
 
-**Sons e aparência** (`Ctrl+,`)
-- **26 efeitos** de mouse, teclado mecânico e papelaria em 24 interações, e 3 músicas de abertura. Tudo é calculado pelo app em `src/sound/synth.ts`, sem gravações.
-- Escolha um conjunto pronto ou mude o som, o volume, o tom, o brilho e a duração de cada interação. Também dá para usar os seus arquivos.
-- Tema, animações, transparência, malha, encaixe e rodinha do mouse ficam na mesma janela. `Shift+M` liga e desliga os sons.
+**Make it yours**
+- Your own icon library, plus a search across the open icon sets of [Iconify](https://iconify.design).
+- Any font installed on your computer, or font files you drop in.
+- Every shortcut can be changed, on an on-screen keyboard.
+- Interface size, fonts for low vision and dyslexia, high contrast, and color palettes for color blindness.
+- Sounds made from scratch by the app, each one adjustable or off.
 
-`?` mostra todos os atalhos. `Shift+D` alterna entre os temas pérola e noite.
+**Take it anywhere**
+- Export to PNG, SVG or PDF, or copy as an image.
 
-## Instalar
+<table>
+  <tr>
+    <td width="50%"><img src="docs/home.png" alt="Home screen in the night theme, with boards as cards"></td>
+    <td width="50%"><img src="docs/mapa.png" alt="Map with lines between connected boards"></td>
+  </tr>
+  <tr>
+    <td align="center">Your boards, night theme</td>
+    <td align="center">The map of connections</td>
+  </tr>
+</table>
 
-Requer Windows 10 ou 11 de 64 bits. Gere os arquivos com `npm run dist`; eles saem na pasta `release`:
+## Install
 
-- `ThinkDraw-Instalador-<versão>.exe` instala o app e associa os arquivos `.thinkdraw`.
-- `ThinkDraw-Portatil-<versão>.exe` roda sem instalar.
+Get the file for your system from the [latest release](https://github.com/HugoBorges1/thinkdraw/releases/latest). All builds are 64-bit (x64).
 
-O executável não tem assinatura digital, então o Windows pode mostrar o aviso do SmartScreen na primeira vez.
-
-## Desenvolver
-
-Requer Node.js 22 ou mais novo.
-
-| Comando | Para quê |
+| System | File |
 | --- | --- |
-| `npm install` | Baixa as dependências |
-| `npm start` | Compila e abre o app |
-| `npm test` | Testes do motor, dos arquivos e da busca de ícones |
-| `npm run e2e` | Testes no app real, com mouse e teclado (usa a internet para a busca de ícones) |
-| `npm run dist` | Gera o instalador e a versão portátil |
-| `npm run check:dist` | Confere o executável gerado |
+| Windows 10 or later | `ThinkDraw-Instalador-<version>.exe`, or `ThinkDraw-Portatil-<version>.exe` to run without installing |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `ThinkDraw-<version>-amd64.deb` |
+| Fedora, openSUSE | `ThinkDraw-<version>-x86_64.rpm` |
+| Any other distribution | `ThinkDraw-<version>-x86_64.AppImage` or `ThinkDraw-<version>-x64.tar.gz` |
 
-### Como o código se divide
+**Windows.** The installer is not code-signed, so SmartScreen may show a warning. Choose *More info*, then *Run anyway*.
 
-- `src/core`: motor sem interface. Cada elemento vira uma lista de instruções (`display.ts`), que a tela (`paint.ts`) e o SVG (`svg.ts`) interpretam. `router.ts` traça os conectores, `dsl.ts` lê os diagramas por texto, `graph.ts` monta o mapa e `svgclean.ts` limpa os SVGs importados.
-- `src/state`, `src/boards.ts`, `src/icons.ts`: documento, histórico, navegação, salvamento e biblioteca.
-- `src/sound`: `synth.ts` calcula os sons, `events.ts` diz qual toca em cada interação e `engine.ts` toca.
-- `src/keys.ts`: atalhos. Menus, dicas e textos perguntam a tecla daqui, então acompanham as trocas do usuário.
-- `src/core/vision.ts`: paletas para daltonismo. `src/ui/signs.tsx`: nome e explicação de cada símbolo.
-- `src/ui`: home, mapa, quadro e painéis.
-- `electron`: janela, pasta de boards (`library.ts`), busca de ícones (`iconify.ts`) e área de transferência. A interface roda isolada e só fala com o sistema por `electron/api.ts`.
+**Ubuntu and Debian family**
 
-## Licença
+```bash
+sudo apt install ./ThinkDraw-*-amd64.deb
+```
 
-O código é [MIT](LICENSE). Inspirada em Excalidraw, Whimsical e draw.io, escrita do zero e sem vínculo com eles.
+**Fedora**
 
-**As fontes são exceção.**
+```bash
+sudo dnf install ./ThinkDraw-*-x86_64.rpm
+```
 
-- **Titan Stele** (interface), da xType: gratuita, inclusive para uso comercial, nos textos fixos do app. Ela não pode ser oferecida para desenhar nem ter o arquivo publicado, por isso **não está no repositório**. [Como obter](src/assets/titan-stele/LEIA-ME.md); sem ela, a interface usa Barlow.
-- **Bitsumishi** (opção "Título" nos desenhos e nome dos portais), de Levi: gratuita só para projetos **não comerciais** ([aviso do autor](src/assets/bitsumishi/readme.txt)). O arquivo original segue intacto; os acentos são desenhados pelo app na memória. Para uso comercial, peça autorização ao autor ou troque a fonte em `src/fonts.ts`.
+**AppImage**
 
-As demais bibliotecas e fontes têm licenças livres, reunidas em `LICENCAS-DE-TERCEIROS.txt` junto do app. Cada ícone importado da web segue a licença do próprio conjunto.
+```bash
+chmod +x ThinkDraw-*-x86_64.AppImage
+./ThinkDraw-*-x86_64.AppImage
+```
+
+> [!IMPORTANT]
+> On Ubuntu 24.04 or later, prefer the `.deb`. Ubuntu blocks AppImages from using the kernel feature that Chromium's sandbox depends on, so the AppImage starts without that layer of protection. The `.deb` installs the permission it needs and keeps the sandbox on.
+
+To check a download, compare it with `SHA256SUMS.txt` in the same release:
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS.txt
+```
+
+**Tested on** Windows 11 and Ubuntu 26.04 (through WSL). Other systems in the table should work but have not been tested yet, so [reports](https://github.com/HugoBorges1/thinkdraw/issues) are welcome.
+
+## First steps
+
+1. Open the app and choose **Fazer o tutorial**. It takes two minutes and happens on a real board.
+2. Press <kbd>R</kbd> and drag to draw a box. Press <kbd>Enter</kbd> to write in it.
+3. Point at one of the circles around the box and click **+**.
+
+| Key | Does |
+| --- | --- |
+| <kbd>Ctrl</kbd>+<kbd>K</kbd> | Search commands, boards and text |
+| <kbd>F1</kbd> | Help, with the meaning of every symbol |
+| <kbd>?</kbd> | See and change all shortcuts |
+| <kbd>Ctrl</kbd>+<kbd>M</kbd> | Diagram from text |
+| <kbd>Ctrl</kbd>+<kbd>E</kbd> | Export |
+
+## Your files and your privacy
+
+- Each board is one `.thinkdraw` file (readable JSON) in the `ThinkDraw` folder inside your Documents. You can pick another folder in the settings. Collections are subfolders. Copy the folder and you have a full backup.
+- There is no account, telemetry or cloud. The app works offline.
+- It goes online for one thing only: when you use the **Web** tab of the icon panel, the words you type are sent to the public Iconify API.
+
+## How it works
+
+ThinkDraw is an Electron app written in TypeScript. The interface uses React and zustand. The canvas engine is written for this project and has no drawing framework underneath.
+
+```mermaid
+flowchart LR
+  UI[Interface<br>React] --> Store[State and history<br>zustand]
+  Store --> Scene[Scene<br>routes, bounds, hit test]
+  Scene --> List[Display list]
+  List --> Canvas[Canvas 2D]
+  List --> SVG[SVG]
+  SVG --> PDF[PDF]
+  Store -->|typed IPC| Main[Main process<br>files, dialogs, clipboard]
+  Main --> Disk[(Boards folder)]
+```
+
+**One display list, three outputs.** Each element becomes a short list of drawing instructions (`src/core/display.ts`). The canvas and the SVG export read the same list, and the PDF is made from the SVG, so what you export matches what you see.
+
+**Connector routing.** Orthogonal connectors run A\* on a sparse grid built from the edges of nearby shapes, with a cost for each bend (`src/core/router.ts`). Arrows that share a side of a shape are spread out and nested so they do not overlap.
+
+**Files that survive accidents.** Saves go to a temporary file that then replaces the original, so a crash never leaves half a board. Unreadable data files are set aside instead of overwritten, and a board that cannot be saved goes to a recovery copy (`electron/library.ts`).
+
+**Security.** The renderer runs sandboxed, with context isolation, no Node access and a strict content security policy. The main process accepts only a fixed list of typed calls. It writes to the boards folder, to the app's own settings folder and to places you pick in a system dialog. SVGs from outside are sanitized before they enter your library.
+
+**Color blindness palettes.** They were searched by computer with the Machado (2009) vision simulation, looking for the largest difference between the two most similar colors. The tests measure that difference again on every run.
+
+**Sound.** Clicks, keys and the opening tune are synthesized from noise and decaying sine waves (`src/sound/synth.ts`). There are no audio files.
+
+| Folder | What is inside |
+| --- | --- |
+| `electron/` | Main process: window, files, clipboard, icon search |
+| `src/core/` | Drawing engine, with no dependency on the interface |
+| `src/state/` | App state, undo history and preferences |
+| `src/sound/` | Sound synthesis and events |
+| `src/ui/` | Interface components |
+| `tests/` | Unit tests |
+| `scripts/` | Build helpers and the end-to-end tests |
+
+Comments and identifiers in the code mix Portuguese and English. Some names still say `prancheta`, the first name of the project. They stay on purpose, so that existing boards and settings keep working.
+
+## Build from source
+
+You need [Node.js](https://nodejs.org) 22 or later.
+
+```bash
+git clone https://github.com/HugoBorges1/thinkdraw.git
+cd thinkdraw
+npm install
+npm start
+```
+
+| Command | Does |
+| --- | --- |
+| `npm test` | Unit tests |
+| `npm run e2e` | Opens the real app and uses it like a person would. On a Linux machine without a screen, run it with `xvfb-run -a` |
+| `npm run typecheck` | Type checking |
+| `npm run dist` | Packages for the system you are on, into `release/` |
+
+Building the `.rpm` also needs `rpmbuild`. The interface font is not in the repository because its license does not allow that. Without it everything works, and the interface uses Barlow. To add it, see [src/assets/titan-stele](src/assets/titan-stele/LEIA-ME.md).
+
+## Contributing
+
+You are welcome here, whether you write code or not. Good places to start:
+
+- **Translate** the interface to English. The text is in the components today, so the first step is moving it to one place.
+- **Test** on a distribution or desktop that is not on the tested list, and tell us how it went.
+- **Try the color blindness palettes** if you are color blind. A simulator only goes so far.
+- **Report bugs** and suggest ideas in the [issues](https://github.com/HugoBorges1/thinkdraw/issues). Portuguese and English are both fine.
+
+To send code:
+
+1. Open an issue first if the change is large, so we can agree on the direction.
+2. Fork the repository and create a branch.
+3. Run `npm run typecheck`, `npm test` and `npm run e2e`. Add a test for what you changed.
+4. Open a pull request that says what changes for the person using the app.
+
+**Please contribute only your own work**, or work whose license allows it. Do not send code, icons, fonts or other material taken from another product, or learned by decompiling one.
+
+## About this project
+
+ThinkDraw is free and open source, and it is not run for profit. There are no ads, no paid plan and no data collection.
+
+It was inspired by the experience of using tools such as Excalidraw, Whimsical and draw.io. It was written from scratch. **No reverse engineering, decompiling or copying of similar software was used.** ThinkDraw is not affiliated with any of them, and their names belong to their owners.
+
+## License
+
+The code is under the [MIT license](LICENSE). Two fonts are not, and they keep their own terms:
+
+| Font | Used for | Terms |
+| --- | --- | --- |
+| [Bitsumishi](src/assets/bitsumishi/readme.txt), by Levi | The "Título" drawing font | Free for **non-commercial** projects only. Remove it before using this code commercially |
+| [Titan Stele](src/assets/titan-stele/license.txt), by xType | Interface text | Free to use in an app's fixed text. The font file cannot be redistributed, so it is not in this repository |
+
+Every other library and font is open source. Their notices ship with the app in `LICENCAS-DE-TERCEIROS.txt`.

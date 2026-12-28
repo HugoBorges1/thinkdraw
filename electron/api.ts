@@ -1,6 +1,6 @@
 /** Contrato entre a interface e o processo principal. */
-export interface OpenedFile { path: string; name: string; text: string }
-export interface ClipData { elements?: string; image?: string; text?: string }
+export interface OpenedFile { path: string; name: string; text: string; /** Id, se o arquivo for da pasta de boards. */ board: string | null }
+interface ClipData { elements?: string; image?: string; text?: string }
 
 /** Resumo de um board guardado na pasta de boards. */
 export interface BoardInfo {

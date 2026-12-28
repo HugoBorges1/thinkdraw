@@ -5,13 +5,13 @@ import { attempt, loadIcons, message } from '../boards'
 import { bridge } from '../bridge'
 import { paint } from '../core/palette'
 import { iconUri } from '../core/svg'
+import { plain } from '../core/text'
 import { deleteIcon, groupIcon, importFiles, importWeb, needsCredit, place, renameIcon, webUrl } from '../icons'
 import { act } from '../actions'
 import { useApp } from '../state/store'
 import type { MenuState } from './parts'
 
 export const ICON_DRAG = 'application/x-prancheta-icone', WEB_DRAG = 'application/x-prancheta-web'
-const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 export function IconPanel({ openMenu }: { openMenu: (m: MenuState) => void }) {
   const [web, setWeb] = useState(false), [q, setQ] = useState('')

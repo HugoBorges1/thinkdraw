@@ -26,7 +26,7 @@ const upsert = (info: BoardInfo) => {
 }
 /** Sobe a cada favorito ou conexão feitos aqui, para uma leitura mais antiga não desfazê-los. */
 let edits = 0
-export async function refresh() {
+async function refresh() {
   const before = edits
   let lib: LibraryState, thumbs: Record<string, number>
   try { [lib, thumbs] = await Promise.all([bridge.library(), bridge.thumbs()]) } catch (e) { set({ libError: message(e) }); throw e }
@@ -68,8 +68,6 @@ export async function loadIcons() { set({ icons: await bridge.icons() }) }
 /** Refaz todas as miniaturas, por exemplo depois de trocar a paleta de cores. */
 export function redrawThumbs() { for (const b of get().lib?.boards ?? []) stale.add(b.id); void missingThumbs() }
 
-export const connections = () => { const s = get(); return s.lib && s.doc.library ? s.lib.boards.find((b) => b.id === s.doc.id) : undefined }
-
 // ---- Salvar --------------------------------------------------------------------
 
 let timer = 0
@@ -97,7 +95,7 @@ async function store(force: boolean): Promise<boolean> {
   }
 }
 /** Grava agora o que estiver pendente. Falso quando não deu. */
-export function flush(force = false): Promise<boolean> {
+function flush(force = false): Promise<boolean> {
   clearTimeout(timer)
   chain = chain.then(() => store(force), () => store(force))
   return chain
@@ -121,7 +119,7 @@ export function watchChanges() {
 }
 
 const outside = (path: string | null, id?: string): Current => blankDoc({ ...(id ? { id } : {}), name: docName(path), library: false, stored: true })
-export const docName = (path: string | null) => path?.split(/[\\/]/).pop()?.replace(/\.(thinkdraw|prancheta)$/i, '') ?? 'Sem título'
+const docName = (path: string | null) => path?.split(/[\\/]/).pop()?.replace(/\.(thinkdraw|prancheta)$/i, '') ?? 'Sem título'
 
 export async function saveOutside(as = false): Promise<boolean> {
   const { pages, path, doc } = get()
@@ -142,7 +140,7 @@ export async function save() {
 }
 
 /** Deixa o documento atual em segurança antes de abrir outro. Falso cancela a troca. */
-export async function leave(): Promise<boolean> {
+async function leave(): Promise<boolean> {
   const s = get()
   if (s.view === 'home' || !isDirty(s)) return s.doc.library ? flush() : true
   if (s.doc.library) return flush()
@@ -219,23 +217,19 @@ export const goHome = () => attempt(async () => {
   transition(() => set({ view: 'home', trail: [], selection: [], editing: null, tool: 'select', dialog: null }), id)
 })
 
-/** Caminho de um board na pasta, como o Windows o compara. */
-const pathOf = (b: BoardInfo) => [get().lib!.root.replace(/\\+$/, ''), b.folder, b.file].filter(Boolean).join('\\').toLowerCase()
-
 /** Abre um arquivo. Se ele for da pasta de boards, abre como board: com conexões, mesmo id e salvamento automático. */
 async function openAny(f: OpenedFile) {
   const doc = parseDoc(f.text)
-  if (get().lib) {
+  if (f.board && get().lib) {
     await refresh().catch(() => {})
-    const mine = get().lib!.boards.find((b) => pathOf(b) === f.path.toLowerCase())
-    if (mine) { await openBoard(mine.id); return }
+    if (get().lib!.boards.some((b) => b.id === f.board)) { await openBoard(f.board); return }
   }
   if (!(await settled())) return
   transition(() => { loadPages(doc.pages, outside(f.path, doc.id), f.path); set({ trail: [] }) }, undefined, true)
 }
 export const openFile = () => attempt(async () => { const f = await bridge.open(); if (f) await openAny(f) })
 export const openRecent = (path: string) => attempt(async () => openAny(await bridge.openRecent(path)))
-export const openGiven = (f: OpenedFile) => attempt(() => openAny(f))
+const openGiven = (f: OpenedFile) => attempt(() => openAny(f))
 
 /** Cria um board a partir de um desenho solto na janela. */
 export const adoptPages = async (name: string, pages: Page[]) => {
@@ -270,7 +264,7 @@ export async function startup() {
 
 // ---- Organizar -------------------------------------------------------------------
 
-export const rename = (id: string, name: string) => attempt(async () => {
+const rename = (id: string, name: string) => attempt(async () => {
   const s = get(), open = s.view === 'board' && s.doc.id === id
   if (!name.trim()) return
   if (open) await flush()
@@ -290,7 +284,7 @@ export const trashBoard = (id: string) => attempt(async () => {
   const name = get().lib?.boards.find((b) => b.id === id)?.name
   await bridge.boardTrash(id)
   await refresh()
-  toast(`“${name}” foi para a Lixeira do Windows.`)
+  toast(`“${name}” foi para a Lixeira.`)
 })
 export const createFolder = () => set({ ask: { title: 'Nova coleção', label: 'Nome', value: '', ok: 'Criar', run: (v) => void attempt(async () => { const f = await bridge.folderCreate(v); await refresh(); set((s) => ({ home: { ...s.home, tab: 'colecao', folder: f } })) }) } })
 export const renameFolder = (from: string) => set({ ask: { title: 'Renomear coleção', label: 'Nome', value: from, ok: 'Renomear', run: (v) => void attempt(async () => { const f = await bridge.folderRename(from, v); await refresh(); set((s) => ({ home: { ...s.home, folder: s.home.folder === from ? f : s.home.folder } })) }) } })

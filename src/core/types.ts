@@ -10,7 +10,7 @@ export type FillStyle = 'solid' | 'hachure' | 'cross' | 'dots'
 export type Dash = 'solid' | 'dashed' | 'dotted'
 /** Uma das fontes do app (`mao`, `titulo`, `texto`, `codigo`) ou `f:` seguido do nome PostScript de qualquer outra. */
 export type FontName = string
-export type Align = 'left' | 'center' | 'right'
+type Align = 'left' | 'center' | 'right'
 export type Route = 'straight' | 'curve' | 'ortho'
 export type Head = 'none' | 'arrow' | 'triangle' | 'dot' | 'diamond' | 'one' | 'many'
 
@@ -34,7 +34,7 @@ export interface Style {
   textColor: Color
 }
 
-export interface Base extends Style {
+interface Base extends Style {
   id: string
   x: number
   y: number

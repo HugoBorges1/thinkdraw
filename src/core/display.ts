@@ -131,7 +131,7 @@ export function setBoardCards(list: Iterable<[string, BoardCard]>) {
   for (const [id, c] of next) { const old = cards.get(id); if (old?.name !== c.name || old.thumb !== c.thumb) cards.set(id, c) }
 }
 export const boardCard = (id: string) => cards.get(id)
-export const CARD_STRIP = 40
+const CARD_STRIP = 40
 
 function boardPrims(e: BoardEl): Prim[] {
   const card = cards.get(e.board), strip = Math.min(CARD_STRIP, e.h * 0.4), top = e.h - strip

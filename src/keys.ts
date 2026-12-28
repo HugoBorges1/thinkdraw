@@ -42,7 +42,7 @@ export function actionOf(combo: string): string | undefined {
 export function refusal(combo: string): string | null {
   const key = combo.replace(/^(Ctrl\+|Alt\+|Shift\+)*/, '')
   if (/^(Escape|Tab| |Arrow\w+)$/.test(key)) return { Escape: 'Esc sempre cancela ou fecha.', Tab: 'Tab passa de um botão para outro.', ' ': 'Espaço move a folha.' }[key] ?? 'As setas movem o que está selecionado.'
-  if (/^Alt\+F4$|^Ctrl\+Alt\+Delete$/.test(combo)) return 'Esta combinação é do Windows.'
+  if (/^Alt\+F4$|^Ctrl\+Alt\+Delete$/.test(combo)) return 'Esta combinação é do sistema.'
   return null
 }
 

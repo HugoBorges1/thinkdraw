@@ -149,7 +149,7 @@ export const removeFont = (f: AddedFont) => attempt(async () => {
   for (const face of [...document.fonts]) if (face.family.replace(/^"|"$/g, '') === id) document.fonts.delete(face)
   status.delete(id); settled.delete(id)
   await loadFont(id)
-  toast(`${f.family} foi para a Lixeira do Windows.`)
+  toast(`${f.family} foi para a Lixeira.`)
 })
 
 const HEAVY = 6e6
