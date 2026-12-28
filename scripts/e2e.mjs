@@ -10,7 +10,10 @@ import electron from 'electron'
 
 const shots = 'test-results'
 mkdirSync(shots, { recursive: true })
-const only = process.argv[2]
+/** Sem nomes, roda todos. */
+const only = process.argv.slice(2)
+/** Quantas vezes mais paciência ter: máquinas remotas sem placa de vídeo são bem mais lentas. */
+const SLOW = Number(process.env.E2E_SLOW ?? 1)
 const windows = process.platform === 'win32'
 /** A fonte da interface não vai para o repositório: quem não a tem vê Barlow, e está certo assim. */
 const titan = readdirSync('src/assets/titan-stele').some((f) => f.endsWith('.otf'))
@@ -32,7 +35,7 @@ async function open(dir, ...args) {
   const app = await _electron.launch({ executablePath: electron, args: ['.', `--user-data-dir=${dir}`, '--mute-audio', `--lang=${lang}`, ...args.filter((a) => !a.startsWith('--lang='))], env: { ...process.env, LANGUAGE: lang.replace('-', '_') } })
   opened.set(dir, [...(opened.get(dir) ?? []), app.process()])
   const page = await app.firstWindow()
-  page.setDefaultTimeout(7000)
+  page.setDefaultTimeout(7000 * SLOW)
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -595,16 +598,16 @@ const flows = {
   },
 }
 
-const names = only ? [only] : Object.keys(flows).filter((n) => n !== 'desempenho')
+const names = only.length ? only : Object.keys(flows).filter((n) => n !== 'desempenho')
 /** Cada roteiro abre um app inteiro: roda junto só o que a máquina aguenta. */
 const queue = [...names], results = []
 const run = async (name) => {
   const dir = mkdtempSync(join(tmpdir(), 'prancheta-'))
   // Numa máquina remota, saber quem começou é o que mostra onde travou.
   if (process.env.CI) console.log('...   ', name)
-  try { await Promise.race([flows[name](dir), new Promise((_, no) => setTimeout(() => no(new Error('demorou demais')), 60000).unref())]); console.log('ok   ', name); return true }
+  try { await Promise.race([flows[name](dir), new Promise((_, no) => setTimeout(() => no(new Error('demorou demais')), 60000 * SLOW).unref())]); console.log('ok   ', name); return true }
   catch (e) { console.log('FALHA', name, '\n', e.stack?.split('\n').slice(0, 12).join('\n')); return false }
   finally { closeAll(dir); try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) } catch { /* o sistema ainda segura a pasta */ } }
 }
-await Promise.all(Array.from({ length: Math.max(2, availableParallelism() - 1) }, async () => { while (queue.length) results.push(await run(queue.shift())) }))
+await Promise.all(Array.from({ length: Number(process.env.E2E_JOBS ?? Math.max(2, availableParallelism() - 1)) }, async () => { while (queue.length) results.push(await run(queue.shift())) }))
 process.exit(results.every(Boolean) ? 0 : 1)

@@ -35,7 +35,12 @@ jobs:
       - name: App flows (Windows)
         if: runner.os == 'Windows'
         timeout-minutes: 10
-        run: node scripts/e2e.mjs
+        # This runner has no GPU, so the app draws on the CPU and is many times slower than on a real computer.
+        # It covers opening files, drawing and both languages. The full set runs on Linux, and locally before a release.
+        env:
+          E2E_JOBS: 1
+          E2E_SLOW: 4
+        run: node scripts/e2e.mjs heranca desenhar ingles
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
