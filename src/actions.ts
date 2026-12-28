@@ -1,9 +1,12 @@
-import { adopt, askRename, followSelection, goHome, hasTarget, openFile, pickLink, pickPortal, save, saveOutside, unlink } from './boards'
+import { adopt, askRename, followSelection, goHome, hasTarget, openFile, pickLink, pickPortal, redrawThumbs, save, saveOutside, unlink } from './boards'
 import { copy, copyPng, cut, paste } from './files'
 import { copyCredits, credits, saveSelection } from './icons'
 import type { ShapeKind, Style } from './core/types'
 import { flushSync } from 'react-dom'
-import { calm, prefs, setPrefs, setSound, solid, themeNow, usePrefs } from './state/prefs'
+import { actionOf, comboOf, registerKeys } from './keys'
+import { setVision } from './core/palette'
+import { startTour } from './tour'
+import { calm, faceCss, prefs, setPrefs, setSound, solid, themeNow, usePrefs } from './state/prefs'
 import { isFree } from './core/layers'
 import { SHAPES } from './core/shapes'
 import {
@@ -33,7 +36,12 @@ let from = { x: innerWidth / 2, y: 0 }
 /** Põe as preferências em vigor e acompanha as mudanças, feitas aqui ou no Windows. */
 export function loadPrefs() {
   const root = document.documentElement
-  const marks = () => { root.toggleAttribute('data-calmo', calm()); root.toggleAttribute('data-solido', solid()); root.toggleAttribute('data-parado', !prefs().mist) }
+  const marks = () => {
+    const p = prefs(), face = faceCss()
+    root.toggleAttribute('data-calmo', calm()); root.toggleAttribute('data-solido', solid()); root.toggleAttribute('data-parado', !p.mist)
+    root.toggleAttribute('data-nomes', p.names); root.toggleAttribute('data-amplo', p.airy); root.toggleAttribute('data-contraste', p.contrast === 'alto')
+    root.style.setProperty('--interface', face.ui); root.style.setProperty('--escrita', face.own)
+  }
   const theme = () => {
     const next = themeNow()
     if (next === get().theme) return
@@ -43,11 +51,13 @@ export function loadPrefs() {
     void t.ready.then(() => root.animate({ clipPath: [`circle(0 at ${from.x}px ${from.y}px)`, `circle(${far}px at ${from.x}px ${from.y}px)`] }, { duration: 380, easing: 'cubic-bezier(0.77, 0, 0.175, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {})
   }
   const p = prefs()
+  setVision(p.vision)
   set((s) => ({ theme: themeNow(), grid: p.grid, snap: p.snap, style: { ...s.style, finish: p.finish }, drawer: localStorage.getItem('prancheta.formas') === '0' ? null : 'formas' }))
   marks()
   usePrefs.subscribe((n, o) => {
     marks()
     if (n.theme !== o.theme) theme()
+    if (n.vision !== o.vision) { setVision(n.vision); set((s) => ({ fontTick: s.fontTick + 1 })); redrawThumbs() }
     if (n.grid !== o.grid || n.snap !== o.snap) set({ grid: n.grid, snap: n.snap })
     if (n.finish !== o.finish) set((s) => ({ style: { ...s.style, finish: n.finish } }))
   })
@@ -74,10 +84,10 @@ export const ACTIONS: Action[] = [
   { id: 'exportar', nome: 'Exportar PNG, SVG ou PDF…', grupo: 'Arquivo', keys: ['Ctrl+E'], run: () => set({ dialog: 'exportar' }) },
 
   { id: 'selecionar', nome: 'Selecionar', grupo: 'Ferramentas', keys: ['V', '1'], run: tool('select') },
-  { id: 'mover-tela', nome: 'Mover a tela', grupo: 'Ferramentas', keys: ['H'], run: tool('hand') },
-  { id: 'seta', nome: 'Conector', grupo: 'Ferramentas', keys: ['A'], run: tool('link') },
+  { id: 'mover-tela', nome: 'Mover a folha', grupo: 'Ferramentas', keys: ['H'], run: tool('hand') },
+  { id: 'seta', nome: 'Conector (seta)', grupo: 'Ferramentas', keys: ['A'], run: tool('link') },
   { id: 'linha', nome: 'Linha', grupo: 'Ferramentas', keys: ['L'], run: tool('line') },
-  { id: 'lapis', nome: 'Desenho livre', grupo: 'Ferramentas', keys: ['P'], run: tool('draw') },
+  { id: 'lapis', nome: 'Lápis', grupo: 'Ferramentas', keys: ['P'], run: tool('draw') },
   { id: 'texto', nome: 'Texto', grupo: 'Ferramentas', keys: ['T'], run: tool('text') },
   { id: 'borracha', nome: 'Borracha', grupo: 'Ferramentas', keys: ['E'], run: tool('eraser') },
   ...(Object.keys(SHAPES) as ShapeKind[]).map((k): Action => ({ id: `forma-${k}`, nome: SHAPES[k].nome, grupo: 'Formas', keys: shapeKeys[k] ? [shapeKeys[k]] : undefined, run: tool('shape', k) })),
@@ -135,15 +145,15 @@ export const ACTIONS: Action[] = [
   { id: 'comandos', nome: 'Buscar comandos e textos', grupo: 'Ajuda', keys: ['Ctrl+K', 'Ctrl+F'], run: () => set({ dialog: 'comandos' }), hidden: true, home: true },
   { id: 'ajustes', nome: 'Configurações…', grupo: 'Ajuda', keys: ['Ctrl+,'], run: () => set({ dialog: 'ajustes' }), home: true },
   { id: 'sons', nome: 'Ligar ou desligar os sons', grupo: 'Ajuda', keys: ['Shift+M'], run: () => { setSound({ on: !prefs().sound.on }); toast(prefs().sound.on ? 'Sons ligados' : 'Sons desligados') }, home: true },
-  { id: 'atalhos', nome: 'Atalhos do teclado', grupo: 'Ajuda', keys: ['F1', '?', 'Shift+?'], run: () => set({ dialog: 'atalhos' }), home: true },
+  { id: 'tutorial', nome: 'Tutorial guiado', grupo: 'Ajuda', run: () => void startTour(), home: true },
+  { id: 'ajuda', nome: 'Central de ajuda', grupo: 'Ajuda', keys: ['F1'], run: () => set({ dialog: 'ajuda' }), home: true },
+  { id: 'atalhos', nome: 'Atalhos do teclado…', grupo: 'Ajuda', keys: ['?', 'Shift+?'], run: () => set({ dialog: 'ajustes', tab: 'atalhos' }), home: true },
 ]
 export const act = Object.fromEntries(ACTIONS.map((a) => [a.id, a])) as Record<string, Action>
 export const canRun = (a: Action) => (get().view === 'board' || !!a.home) && (!a.when || a.when())
 
-const byKey = new Map(ACTIONS.flatMap((a) => (a.keys ?? []).map((k) => [k, a] as const)))
-
+registerKeys(ACTIONS)
 export function handleKey(e: KeyboardEvent): boolean {
-  const mods = (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '')
   const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
   const arrow = arrows[e.key]
   if (arrow && !e.ctrlKey && !e.altKey) {
@@ -152,12 +162,9 @@ export function handleKey(e: KeyboardEvent): boolean {
     translateSelection(arrow[0] * step, arrow[1] * step)
     return true
   }
-  const digit = /^Digit(\d)$/.exec(e.code)?.[1]
-  const key = e.key.length === 1 ? e.key.toUpperCase() : e.key
-  const a = byKey.get(mods + key) ?? (digit ? byKey.get(mods + digit) : undefined)
+  const combo = comboOf(e), a = combo ? act[actionOf(combo) ?? ''] : undefined
   if (!a) return false
   if (e.repeat && !/^(desfazer|refazer|zoom|avancar|recuar)/.test(a.id)) return true
   if (canRun(a)) a.run()
   return true
 }
-

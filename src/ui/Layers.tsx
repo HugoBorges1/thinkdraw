@@ -2,6 +2,7 @@ import { ChevronRight, Eye, EyeOff, Lock, LockOpen, MoreHorizontal, Plus } from 
 import { useRef, useState } from 'react'
 import { boardCard } from '../core/display'
 import { SHAPES } from '../core/shapes'
+import { keyOf } from '../keys'
 import type { El, Layer } from '../core/types'
 import { activeLayer, addLayer, elementsOf, get, layersOf, moveLayer, moveToLayer, pickLayer, removeLayer, renameLayer, select, set, toggleElement, toggleLayer, useApp, withGroups } from '../state/store'
 import { useFlip } from './motion'
@@ -84,7 +85,7 @@ export function Layers({ openMenu }: { openMenu: (m: MenuState) => void }) {
                   <button type="button" className="flag" aria-pressed={!!e.hidden} aria-label={e.hidden ? 'Mostrar' : 'Ocultar'} onClick={() => toggleElement(e.id, 'hidden')}>{e.hidden ? <EyeOff size={13} /> : <Eye size={13} />}</button>
                 </div>
               ))}
-              {shown && items.length > MANY && <p className="hint">E mais {items.length - MANY}. Use Ctrl+K para achar um elemento pelo texto.</p>}
+              {shown && items.length > MANY && <p className="hint">E mais {items.length - MANY}. Use a busca{keyOf('comandos') && ` (${keyOf('comandos')})`} para achar um elemento pelo texto.</p>}
               {shown && !items.length && <p className="hint">Camada vazia.</p>}
             </section>
           )

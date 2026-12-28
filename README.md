@@ -31,12 +31,22 @@ Já se chamou Prancheta: arquivos `.prancheta`, a pasta de boards e os ajustes d
 
 ![Arquitetura de sistema feita no ThinkDraw](docs/arquitetura.png)
 
+**Fácil de aprender**
+- **Tutorial guiado** de dois minutos, feito num board de verdade. Ele avança quando você acerta.
+- **Central de ajuda** (`F1`) com o passo a passo das tarefas e o significado de cada símbolo.
+- A barra lateral mostra o nome de cada ferramenta, e o rodapé diz o que dá para fazer agora.
+
+**Acessibilidade e atalhos** (`Ctrl+,`)
+- Fonte da interface (inclusive Atkinson Hyperlegible, OpenDyslexic ou qualquer uma do computador), tamanho de 85% a 150%, letras espaçadas e contraste alto.
+- **Paletas para daltonismo** (deuteranopia, protanopia, tritanopia e tons de cinza), buscadas com um simulador de visão e conferidas em teste. Valem para a folha, os painéis e a exportação.
+- **Atalhos configuráveis** (`?`): um teclado mostra o que cada tecla faz, e qualquer ação pode ganhar outra combinação.
+
 **Sons e aparência** (`Ctrl+,`)
 - **26 efeitos** de mouse, teclado mecânico e papelaria em 24 interações, e 3 músicas de abertura. Tudo é calculado pelo app em `src/sound/synth.ts`, sem gravações.
 - Escolha um conjunto pronto ou mude o som, o volume, o tom, o brilho e a duração de cada interação. Também dá para usar os seus arquivos.
 - Tema, animações, transparência, malha, encaixe e rodinha do mouse ficam na mesma janela. `Shift+M` liga e desliga os sons.
 
-`F1` mostra todos os atalhos. `Shift+D` alterna entre os temas pérola e noite.
+`?` mostra todos os atalhos. `Shift+D` alterna entre os temas pérola e noite.
 
 ## Instalar
 
@@ -65,6 +75,8 @@ Requer Node.js 22 ou mais novo.
 - `src/core`: motor sem interface. Cada elemento vira uma lista de instruções (`display.ts`), que a tela (`paint.ts`) e o SVG (`svg.ts`) interpretam. `router.ts` traça os conectores, `dsl.ts` lê os diagramas por texto, `graph.ts` monta o mapa e `svgclean.ts` limpa os SVGs importados.
 - `src/state`, `src/boards.ts`, `src/icons.ts`: documento, histórico, navegação, salvamento e biblioteca.
 - `src/sound`: `synth.ts` calcula os sons, `events.ts` diz qual toca em cada interação e `engine.ts` toca.
+- `src/keys.ts`: atalhos. Menus, dicas e textos perguntam a tecla daqui, então acompanham as trocas do usuário.
+- `src/core/vision.ts`: paletas para daltonismo. `src/ui/signs.tsx`: nome e explicação de cada símbolo.
 - `src/ui`: home, mapa, quadro e painéis.
 - `electron`: janela, pasta de boards (`library.ts`), busca de ícones (`iconify.ts`) e área de transferência. A interface roda isolada e só fala com o sistema por `electron/api.ts`.
 

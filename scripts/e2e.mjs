@@ -147,7 +147,7 @@ const flows = {
     await newBoard(t); assert.equal(files(dir).length, 4); assert.equal(await page.locator('.stage .templates').count(), 0)
     await page.click('.docname'); await page.click('.menu button:has-text("Inserir modelo")'); await page.click('.new-board .templates button:nth-child(1)'); await page.waitForTimeout(300); assert.ok((await saved(t, dir))[0].elements.length > 10)
     await k.press('Control+a'); await k.press('Delete')
-    await k.press('F1'); await page.waitForTimeout(150); await t.shot('atalhos'); await k.press('Escape')
+    await k.press('F1'); await page.waitForSelector('.help'); await page.waitForTimeout(200); await t.shot('ajuda'); await page.click('.help [role=tab]:has-text("Símbolos")'); await page.waitForTimeout(200); await t.shot('simbolos'); await k.press('Escape'); await page.waitForTimeout(150)
     await page.click('.docname'); await page.waitForTimeout(150); await t.shot('menu'); await k.press('Escape')
     await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(860, 560)); await page.waitForTimeout(300); await t.shot('pequena')
     // todas as formas de uma vez
@@ -240,7 +240,7 @@ const flows = {
     await newBoard(t); await k.press('r'); await drag(page, [500, 300], [640, 400]); await k.press('Enter'); await k.type('meio da frase')
     await k.press('Escape'); await page.mouse.dblclick(560, 600); await k.type('digitando')
     // sai pelo clique, com o campo de texto ainda aberto
-    await page.click('.trail .brand'); await page.waitForSelector('.card'); await page.waitForTimeout(400)
+    await page.click('.titlebar .back'); await page.waitForSelector('.card'); await page.waitForTimeout(400)
     assert.deepEqual(read('Sem título').map((e) => e.text), ['meio da frase', 'digitando'])
     // outro board: desfazer não alcança o anterior
     await newBoard(t); await k.press('Control+z'); await k.press('o'); await drag(page, [500, 300], [600, 380]); await k.press('Control+z'); await k.press('Control+z'); await k.press('Control+y')
@@ -412,6 +412,62 @@ const flows = {
     await page.click('.card:has-text("Da versão antiga") .open'); await page.waitForSelector('.stage canvas'); await page.waitForTimeout(400); await k.press('o'); await drag(page, [700, 500], [800, 580]); await saved(t, dir)
     assert.deepEqual(files(dir), [old], 'continua no mesmo arquivo'); assert.equal(JSON.parse(readFileSync(old, 'utf8')).pages[0].elements.length, 2)
     await t.quit(); const u = await open(dir, old); await u.page.waitForSelector('.docname:has-text("Da versão antiga")'); assert.equal(await u.page.locator('.state').count(), 0, 'abre como board pelo Explorer'); assert.deepEqual(u.errors, []); await u.quit()
+  },
+  /** Faz o tutorial do começo ao fim, seguindo só o que o cartão pede. */
+  async tutorial(dir) {
+    const t = await open(dir), { page } = t, k = page.keyboard, step = (n) => page.waitForSelector(`.coach small:text-is("${n} de 9")`, { timeout: 5000 })
+    await page.waitForSelector('.invite'); await t.shot('convite'); await page.click('.invite .primary'); await step(1); await page.waitForTimeout(500); await t.shot('tutorial-1')
+    await k.press('r'); await drag(page, [420, 260], [580, 340]); await step(2)
+    await k.press('Enter'); await k.type('Site'); await k.press('Escape'); await step(3); await page.waitForTimeout(300); await t.shot('tutorial-3')
+    await page.mouse.move(604, 300); await page.mouse.click(604, 300); await k.type('API'); await k.press('Escape'); await step(4)
+    const ring = await page.locator('.spot').boundingBox(); await page.mouse.move(ring.x + 13, ring.y + 20); await page.waitForTimeout(60); await page.mouse.move(ring.x + 38, ring.y + 20, { steps: 3 }); await page.mouse.down(); await page.mouse.up(); await page.click('.shape-picker [aria-label="Banco de dados"]'); await k.type('Dados'); await k.press('Escape'); await step(5)
+    await page.click('.inspector .finish button:has-text("Rascunho")'); await step(6); await page.mouse.move(700, 600); await page.mouse.wheel(0, 200); await step(7); await k.press('Control+z'); await step(8)
+    await k.press('Control+k'); await page.waitForSelector('.palette'); await k.press('Escape'); await step(9); await page.waitForTimeout(200); await t.shot('tutorial-9'); await page.click('.titlebar .back'); await page.waitForSelector('.coach.end'); await page.waitForTimeout(250); await t.shot('tutorial-fim')
+    await page.click('.coach.end .primary'); assert.equal(await page.locator('.coach').count(), 0); assert.equal(await page.locator('.invite').count(), 0, 'o convite não volta'); assert.ok(files(dir)[0].endsWith('Treino.thinkdraw'))
+    // sair no meio e voltar pelo cartão
+    await page.click('.titlebar [aria-label="Ajuda"]'); await page.click('.menu button:has-text("Tutorial guiado")'); await step(1); await k.press('Control+h'); await page.waitForSelector('.coach:has-text("continua no board")'); await page.click('.coach .primary'); await step(1); await page.click('[aria-label="Encerrar o tutorial"]'); assert.equal(await page.locator('.coach').count(), 0)
+    assert.deepEqual(t.errors, []); await t.quit()
+  },
+  async teclas(dir) {
+    let t = await open(dir), { page } = t, k = page.keyboard
+    const row = (id) => page.locator(`#tecla-${id}`)
+    await newBoard(t)
+    // dicas: nome, tecla e explicação, sem a dica do Windows junto
+    await page.hover('.rail [data-sinal="link"]'); await page.waitForSelector('.tip:has-text("Conector")'); assert.match(await page.textContent('.tip'), /ConectorA.*Liga duas formas/); assert.equal(await page.getAttribute('.rail [data-sinal="link"]', 'title'), null); await t.shot('dica'); await page.mouse.move(700, 500); await page.waitForSelector('.tip', { state: 'detached' }); assert.equal(await page.getAttribute('.rail [data-sinal="link"]', 'title'), 'Conector')
+    assert.match(await page.textContent('.hintbar'), /Clique para selecionar/); await k.press('r'); assert.match(await page.textContent('.hintbar'), /Arraste na folha/); await k.press('Escape')
+    await k.press('?'); await page.waitForSelector('.keyboard'); await page.waitForTimeout(250); await t.shot('atalhos')
+    // trocar: Retângulo passa de R para Q
+    await row('forma-rect').locator('.cap button').first().click(); await k.press('q'); assert.match(await row('forma-rect').textContent(), /Q/)
+    // tecla ocupada avisa de quem é; Esc desiste; confirmar tira de lá
+    await row('texto').locator('.cap button').first().click(); await k.press('a'); await page.waitForSelector('.bindings [role=alert]:has-text("Conector")'); await t.shot('atalho-ocupado'); await k.press('Escape'); assert.match(await row('texto').textContent(), /T/); assert.ok(await page.locator('.set').count(), 'Esc cancela só a gravação')
+    await row('texto').locator('.cap button').first().click(); await k.press('a'); await page.click('.bindings [role=alert] .link'); assert.match(await row('texto').textContent(), /A/); assert.match(await row('seta').textContent(), /Escolher/)
+    await row('seta').locator('.add').first().click(); await k.press(' '); await page.waitForSelector('.bindings [role=alert]:has-text("Espaço move")'); await k.press('Control+Shift+J'); assert.match(await row('seta').textContent(), /Ctrl\+Shift\+J/); await k.press('Escape'); await page.waitForTimeout(150)
+    // vale no quadro, nas dicas e nos menus
+    await k.press('r'); await drag(page, [420, 200], [520, 280]); await k.press('q'); await drag(page, [560, 200], [660, 280]); await k.press('Escape'); const els = (await saved(t, dir))[0].elements; assert.equal(els.length, 1, 'R não desenha mais'); assert.equal(els[0].kind, 'rect')
+    await k.press('Control+Shift+J'); assert.equal(await page.getAttribute('.rail [data-sinal="link"]', 'aria-pressed'), 'true'); assert.equal(await page.getAttribute('.rail [data-sinal="link"]', 'data-tecla'), 'Ctrl+Shift+J')
+    await t.quit(); t = await open(dir); ({ page } = t); k = page.keyboard; await k.press('?'); await page.waitForSelector('.keyboard'); assert.match(await row('forma-rect').textContent(), /Q/, 'continua ao reabrir')
+    await page.click('.set button:has-text("Voltar todos")'); assert.match(await row('forma-rect').textContent(), /R/); assert.match(await row('seta').textContent(), /A/)
+    assert.deepEqual(t.errors, []); await t.quit()
+  },
+  async acesso(dir) {
+    const t = await open(dir), { page } = t, k = page.keyboard, body = () => page.evaluate(() => getComputedStyle(document.body).fontFamily)
+    await newBoard(t, 1); await k.press('Control+,'); await page.click('#aj-acesso'); await page.waitForTimeout(300); await t.shot('acesso')
+    for (const [name, family] of [['Atkinson Hyperlegible', 'Atkinson'], ['OpenDyslexic', 'OpenDyslexic'], ['Segoe UI', 'Segoe']]) { await page.click(`.faces-grid button:has-text("${name}")`); assert.match(await body(), new RegExp(family)) }
+    await page.selectOption('[aria-label="Outra fonte do computador"]', 'Georgia'); assert.match(await body(), /Georgia/); assert.match(await page.evaluate(() => getComputedStyle(document.querySelector('.docname')).fontFamily), /Georgia/)
+    await page.click('.faces-grid button:has-text("Atkinson")')
+    // daltonismo muda folha, painéis e exportação
+    const hue = () => page.evaluate(() => getComputedStyle(document.querySelector('.tones span')).borderColor + getComputedStyle(document.querySelectorAll('.tones span')[6]).borderColor), before = await hue()
+    await page.click('.faces-grid button:has-text("Deuteranopia")'); await page.waitForTimeout(150); assert.notEqual(await hue(), before); await t.shot('acesso-cores')
+    await page.click('[aria-label="Contraste alto"]'); await page.click('[aria-label="Letras mais espaçadas"]'); await k.press('Escape'); await page.waitForTimeout(250); await k.press('Control+a'); await page.waitForTimeout(150); await t.shot('acesso-folha'); assert.equal(await page.getAttribute('.swatch[title="Névoa"]', 'data-ini'), 'Né')
+    const svg = join(dir, 'd.svg'); await t.stub(svg); await t.app.evaluate(({ shell }) => { shell.showItemInFolder = () => {} }); await k.press('Escape'); await k.press('Control+e'); await page.click('.export button:text-is("SVG")'); await page.click('.export .primary'); await page.waitForSelector('dialog', { state: 'detached' }); assert.doesNotMatch(readFileSync(svg, 'utf8'), /#dbe4ef/)
+    // tamanho: nada some nem passa por baixo dos botões da janela, em toda escala
+    for (const z of ['85%', '130%', '150%']) {
+      await k.press('Control+,'); await page.click(`[aria-label="Tamanho da interface"] button:has-text("${z}")`); await page.waitForTimeout(350); if (z === '150%') await t.shot('acesso-150'); await k.press('Escape'); await page.waitForTimeout(250)
+      const m = await page.evaluate(() => { const r = navigator.windowControlsOverlay.getTitlebarAreaRect(), b = [...document.querySelectorAll('.titlebar button')].map((x) => x.getBoundingClientRect()); return { over: Math.max(...b.map((x) => x.right)) - r.right, bar: r.height, hang: document.documentElement.scrollWidth - innerWidth } })
+      assert.ok(m.over <= 0.5, `${z}: ${JSON.stringify(m)}`); assert.ok(Math.abs(m.bar - 43) < 2, `${z}: barra ${m.bar}`); assert.ok(m.hang <= 0)
+      await k.press('o'); await drag(page, [500, 300], [560, 350]); await k.press('Control+z')
+    }
+    assert.deepEqual(t.errors, []); await t.quit()
   },
   async icones(dir) {
     const bad = `<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24" onload="alert(1)"><style>@import url(http://x.test/a.css);.a{fill:#ff0000}</style><script>alert(2)</script><image href="http://x.test/p.png"/><foreignObject><b>oi</b></foreignObject><a xlink:href="javascript:alert(3)"><path class="a" d="M2 2h20v20H2z"/></a><path style="fill:url(http://x.test/#g)" d="M4 4h4v4z"/></svg>`

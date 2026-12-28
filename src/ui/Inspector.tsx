@@ -9,6 +9,8 @@ import { Scene } from '../core/scene'
 import type { Color, Dash, El, FillStyle, Finish, Head, Route, Style } from '../core/types'
 import { isMissing } from '../fonts'
 import { applyLink, applyStyle, elementsOf, set, useApp } from '../state/store'
+import { usePrefs } from '../state/prefs'
+import { INITIALS } from './Access'
 import { FontPanel } from './FontPanel'
 import type { MenuState } from './parts'
 
@@ -40,12 +42,12 @@ function Choice<T extends string>({ label, value, options, onPick }: { label: st
 }
 
 function Colors({ label, value, slot, none, onPick, theme }: { label: string; value: Color | null; slot: '' | 'f:'; none?: boolean; onPick: (c: Color) => void; theme: Theme }) {
-  const custom = value?.startsWith('#') ? value : null
+  const custom = value?.startsWith('#') ? value : null, initials = usePrefs((p) => p.initials)
   return (
     <div className="colors" role="group" aria-label={label}>
       {none && <button type="button" className="swatch none" aria-label="Sem preenchimento" title="Sem preenchimento" aria-pressed={value === 'none'} onClick={() => onPick('none')}><Ban size={15} /></button>}
       {Object.entries(TONES).map(([id, t]) => (
-        <button key={id} type="button" className="swatch" aria-label={t.nome} title={t.nome} aria-pressed={value === id} style={{ '--c': paint(slot + id, theme) } as React.CSSProperties} onClick={() => onPick(id)} />
+        <button key={id} type="button" className="swatch" aria-label={t.nome} title={t.nome} aria-pressed={value === id} data-ini={initials ? INITIALS[id] : undefined} style={{ '--c': paint(slot + id, theme), '--i': dark(paint(slot + id, theme)) ? '#fff' : '#16181d' } as React.CSSProperties} onClick={() => onPick(id)} />
       ))}
       <label className="swatch custom" title="Outra cor" data-on={!!custom} style={{ '--c': custom ?? 'transparent' } as React.CSSProperties}>
         {!custom && <Pipette size={13} />}
@@ -55,6 +57,7 @@ function Colors({ label, value, slot, none, onPick, theme }: { label: string; va
   )
 }
 
+const dark = (hex: string) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) < 140 }
 const line = (d: string, extra: React.SVGProps<SVGPathElement> = {}) => <svg width="26" height="16" viewBox="0 0 26 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} {...extra} /></svg>
 const DASH: [Dash, string, ReactNode][] = [['solid', 'Contínuo', line('M2 8H24')], ['dashed', 'Tracejado', line('M2 8H24', { strokeDasharray: '5 4.5' })], ['dotted', 'Pontilhado', line('M2 8H24', { strokeDasharray: '0.1 4.4', strokeWidth: 2.4 })]]
 const FILL: [FillStyle, string, ReactNode][] = [
@@ -152,8 +155,8 @@ export function Inspector({ openMenu }: { openMenu: (m: MenuState) => void }) {
               ))}
             </div>
           </Section>
-          <Section title="Caneta (mm)"><Pens value={val('width')} onPick={(width) => applyStyle({ width })} /></Section>
-          <Section title="Traço">
+          <Section title="Espessura (mm)"><Pens value={val('width')} onPick={(width) => applyStyle({ width })} /></Section>
+          <Section title="Cor e tipo do traço">
             <Colors label="Cor do traço" value={val('stroke')} slot="" theme={theme} onPick={(stroke) => applyStyle({ stroke })} />
             {has('shape', 'link') && <Choice label="Tipo de traço" value={val('dash')} options={DASH} onPick={(dash) => applyStyle({ dash })} />}
           </Section>
@@ -167,9 +170,9 @@ export function Inspector({ openMenu }: { openMenu: (m: MenuState) => void }) {
         </Section>
       )}
       {has('link') && (
-        <Section title="Conector">
+        <Section title="Caminho e pontas">
           {(tool !== 'line' || picks.length > 0) && <Choice label="Caminho" value={lval('route')} options={ROUTE} onPick={(route) => applyLink({ route })} />}
-          {(tool !== 'line' || picks.length > 0) && <><Heads label="Início" flip value={lval('headA')} onPick={(headA) => applyLink({ headA })} /><Heads label="Fim" value={lval('headB')} onPick={(headB) => applyLink({ headB })} /></>}
+          {(tool !== 'line' || picks.length > 0) && <><h3>No início</h3><Heads label="Início" flip value={lval('headA')} onPick={(headA) => applyLink({ headA })} /><h3>No fim</h3><Heads label="Fim" value={lval('headB')} onPick={(headB) => applyLink({ headB })} /></>}
         </Section>
       )}
       {has('shape', 'text', 'link', 'icon') && (
@@ -185,6 +188,7 @@ export function Inspector({ openMenu }: { openMenu: (m: MenuState) => void }) {
             </div>
             <input className="num" type="number" min={4} max={400} aria-label="Tamanho em pixels" value={size === null ? '' : Math.round(size)} onChange={(e) => { const n = +e.target.value; if (n >= 4 && n <= 400) applyStyle({ fontSize: n }) }} />
           </div>
+          <h3>Cor do texto</h3>
           <Colors label="Cor do texto" value={val('textColor')} slot="" theme={theme} onPick={(textColor) => applyStyle({ textColor })} />
           {has('shape', 'text') && <Choice label="Alinhamento do texto" value={val('align')} options={[['left', 'À esquerda', <AlignLeft size={16} />], ['center', 'Ao centro', <AlignCenter size={16} />], ['right', 'À direita', <AlignRight size={16} />]]} onPick={(a) => applyStyle({ align: a })} />}
         </Section>

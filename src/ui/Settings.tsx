@@ -1,38 +1,38 @@
-import { FolderOpen, Info, LayoutGrid, Palette, Play, RotateCcw, SlidersHorizontal, Trash2, Volume2 } from 'lucide-react'
+import { Accessibility, FolderOpen, Grid3x3, Info, Keyboard, Palette, Play, RotateCcw, SlidersHorizontal, Trash2, Volume2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { attempt, chooseRoot, message } from '../boards'
 import { bridge } from '../bridge'
 import { DEFAULTS, prefs, setPrefs, setSound, usePrefs } from '../state/prefs'
-import { set, toast, useApp } from '../state/store'
+import { keyOf } from '../keys'
+import { set, toast, useApp, type SettingsTab } from '../state/store'
+import { Access } from './Access'
+import { Keys } from './Keys'
 import { hush, play, playOpening } from '../sound/engine'
 import { EVENTS, EVENT_IDS, kitEvents, KITS, soundName, type Choice, type EventId, type KitId, type Tuning } from '../sound/events'
 import { addMine, readMine, removeMine, useMine } from '../sound/mine'
 import { OPENINGS, RECIPES, type OpeningId, type SoundId } from '../sound/synth'
 
-type Tab = 'aparencia' | 'quadro' | 'sons' | 'boards' | 'sobre'
-const TABS: [Tab, string, typeof Info][] = [['aparencia', 'Aparência', Palette], ['quadro', 'Quadro', LayoutGrid], ['sons', 'Sons', Volume2], ['boards', 'Boards', FolderOpen], ['sobre', 'Sobre', Info]]
-let last: Tab = 'aparencia'
-export const openSettings = (tab?: Tab) => { if (tab) last = tab; set({ dialog: 'ajustes' }) }
+const TABS: [SettingsTab, string, typeof Info][] = [['aparencia', 'Aparência', Palette], ['acesso', 'Acessibilidade', Accessibility], ['quadro', 'Folha', Grid3x3], ['sons', 'Sons', Volume2], ['atalhos', 'Atalhos', Keyboard], ['boards', 'Boards', FolderOpen], ['sobre', 'Sobre', Info]]
 
-function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+export function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return <div className="set-row"><div><strong>{title}</strong>{hint && <p className="hint">{hint}</p>}</div>{children}</div>
 }
-function Switch({ label, on, change }: { label: string; on: boolean; change: (v: boolean) => void }) {
+export function Switch({ label, on, change }: { label: string; on: boolean; change: (v: boolean) => void }) {
   return <button type="button" role="switch" className="switch" aria-checked={on} aria-label={label} onClick={() => change(!on)}><i /></button>
 }
-function Seg<T extends string>({ label, value, options, change }: { label: string; value: T | null; options: [T, string][]; change: (v: T) => void }) {
+export function Seg<T extends string>({ label, value, options, change }: { label: string; value: T | null; options: [T, string][]; change: (v: T) => void }) {
   return <div className="choice" role="group" aria-label={label}>{options.map(([v, n]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => change(v)}>{n}</button>)}</div>
 }
 
 export function Settings() {
-  const [tab, setTab] = useState<Tab>(last), go = (t: Tab) => { last = t; setTab(t) }
+  const tab = useApp((s) => s.tab), go = (tab: SettingsTab) => set({ tab })
   return (
     <div className="settings">
       <nav role="tablist" aria-label="Configurações" aria-orientation="vertical">
         {TABS.map(([id, nome, Icon]) => <button key={id} type="button" role="tab" id={`aj-${id}`} aria-selected={tab === id} onClick={() => go(id)}><Icon size={16} />{nome}</button>)}
       </nav>
       <div className="set-body" role="tabpanel" aria-labelledby={`aj-${tab}`} key={tab}>
-        {tab === 'aparencia' ? <Look /> : tab === 'quadro' ? <Canvas /> : tab === 'sons' ? <Sounds /> : tab === 'boards' ? <Boards /> : <About />}
+        {tab === 'aparencia' ? <Look /> : tab === 'quadro' ? <Canvas /> : tab === 'sons' ? <Sounds /> : tab === 'acesso' ? <Access /> : tab === 'atalhos' ? <Keys /> : tab === 'boards' ? <Boards /> : <About />}
       </div>
     </div>
   )
@@ -42,7 +42,9 @@ function Look() {
   const p = usePrefs()
   return (
     <>
-      <Row title="Tema" hint="Shift+D alterna a qualquer momento."><Seg label="Tema" value={p.theme} options={[['perola', 'Pérola'], ['noite', 'Noite'], ['sistema', 'Do Windows']]} change={(theme) => setPrefs({ theme })} /></Row>
+      <Row title="Tema" hint={keyOf('tema') ? `${keyOf('tema')} alterna a qualquer momento.` : undefined}><Seg label="Tema" value={p.theme} options={[['perola', 'Pérola'], ['noite', 'Noite'], ['sistema', 'Do Windows']]} change={(theme) => setPrefs({ theme })} /></Row>
+      <Row title="Nomes na barra lateral" hint="O nome de cada ferramenta embaixo do símbolo. Em janelas baixas, some para caber."><Switch label="Nomes na barra lateral" on={p.names} change={(names) => setPrefs({ names })} /></Row>
+      <Row title="Dica no rodapé" hint="Diz o que dá para fazer com a ferramenta ou a seleção atual."><Switch label="Dica no rodapé" on={p.hints} change={(hints) => setPrefs({ hints })} /></Row>
       <Row title="Animações" hint="Reduzidas trocam os movimentos por mudanças imediatas."><Seg label="Animações" value={p.motion} options={[['completas', 'Completas'], ['reduzidas', 'Reduzidas'], ['sistema', 'Do Windows']]} change={(motion) => setPrefs({ motion })} /></Row>
       <Row title="Transparência" hint="Painéis translúcidos, com o desenho aparecendo por trás."><Switch label="Transparência" on={p.glass} change={(glass) => setPrefs({ glass })} /></Row>
       <Row title="Névoa em movimento" hint="A lua e a névoa da tela inicial."><Switch label="Névoa em movimento" on={p.mist} change={(mist) => setPrefs({ mist })} /></Row>
@@ -55,8 +57,8 @@ function Canvas() {
   const p = usePrefs()
   return (
     <>
-      <Row title="Malha" hint="Pontos de apoio no fundo da folha. Shift+G."><Switch label="Malha" on={p.grid} change={(grid) => setPrefs({ grid })} /></Row>
-      <Row title="Encaixe" hint="Alinha com a malha e com as outras formas. Ctrl ao arrastar ignora. Shift+S."><Switch label="Encaixe" on={p.snap} change={(snap) => setPrefs({ snap })} /></Row>
+      <Row title="Malha" hint={`Pontos de apoio no fundo da folha. ${keyOf('malha')}`}><Switch label="Malha" on={p.grid} change={(grid) => setPrefs({ grid })} /></Row>
+      <Row title="Encaixe" hint={`Alinha com a malha e com as outras formas. Ctrl ao arrastar ignora. ${keyOf('encaixe')}`}><Switch label="Encaixe" on={p.snap} change={(snap) => setPrefs({ snap })} /></Row>
       <Row title="Rodinha do mouse" hint={p.wheel === 'zoom' ? 'Gira para aproximar. Com Ctrl, move a folha.' : 'Gira para mover a folha. Com Ctrl, aproxima.'}><Seg label="Rodinha do mouse" value={p.wheel} options={[['mover', 'Move'], ['zoom', 'Aproxima']]} change={(wheel) => setPrefs({ wheel })} /></Row>
       <Row title="Acabamento inicial" hint="Com que traço as formas novas começam."><Seg label="Acabamento inicial" value={p.finish} options={[['rascunho', 'Rascunho'], ['caneta', 'Caneta'], ['tecnico', 'Técnico']]} change={(finish) => setPrefs({ finish })} /></Row>
     </>
@@ -79,7 +81,7 @@ function About() {
       <Row title="ThinkDraw" hint={`Versão ${__VERSION__}. Código aberto, licença MIT.`}><a className="soft" href="https://github.com/HugoBorges1/thinkdraw" target="_blank" rel="noreferrer">Ver no GitHub</a></Row>
       <p className="hint">Os sons e a música de abertura são calculados pelo próprio app, sem nenhuma gravação.</p>
       <p className="hint">Interface em Titan Stele, da xType. Textos em Barlow. As demais licenças estão em LICENCAS-DE-TERCEIROS.txt, na pasta do programa.</p>
-      <Row title="Voltar tudo ao padrão" hint="Aparência, quadro e sons. Seus boards não mudam."><button type="button" className="soft" onClick={() => { setPrefs(DEFAULTS); toast('Configurações de volta ao padrão') }}>Restaurar</button></Row>
+      <Row title="Voltar tudo ao padrão" hint="Aparência, acessibilidade, folha, sons e atalhos. Seus boards não mudam."><button type="button" className="soft" onClick={() => { setPrefs({ ...DEFAULTS, tour: 'visto' }); toast('Configurações de volta ao padrão') }}>Restaurar</button></Row>
     </>
   )
 }

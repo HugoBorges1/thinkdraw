@@ -1,20 +1,26 @@
-import { Blocks, ChevronDown, ChevronLeft, Eraser, Hand, Layers as LayersIcon, Maximize, Minus, MousePointer2, MoveUpRight, Pencil, Plus, Redo2, Search, Share, Settings2, Shapes, Slash, Type, Undo2, Waypoints, Workflow } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronLeft, CircleHelp, Download, Maximize, Minus, Plus, Search, Settings, TriangleAlert, Waypoints } from 'lucide-react'
 import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { BoardInfo } from '../../electron/api'
 import { act, handleKey } from '../actions'
 import { openBoard } from '../boards'
 import { neighbours } from '../core/graph'
+import { keyOf } from '../keys'
+import { usePrefs } from '../state/prefs'
 import { SHAPES } from '../core/shapes'
 import type { ShapeKind } from '../core/types'
 import { dropFiles } from '../files'
 import { importWeb, place } from '../icons'
-import { addPage, cameraOf, duplicatePage, elementsOf, get, goToPage, isDirty, layersOf, moveToLayer, movePage, removePage, renamePage, select, set, toWorld, useApp, viewport, type Tool } from '../state/store'
+import { addPage, cameraOf, duplicatePage, elementsOf, get, goToPage, isDirty, layersOf, moveToLayer, movePage, removePage, renamePage, select, set, toWorld, useApp, viewport, type Drawer } from '../state/store'
 import { Board, typing, type Sprout } from './board'
 import { Dialogs } from './Dialogs'
 import { Editor } from './Editor'
 import { Home } from './Home'
 import { ICON_DRAG, IconPanel, WEB_DRAG } from './IconPanel'
+import { Hint } from './Hint'
 import { Inspector } from './Inspector'
+import { HISTORY, PANELS, TOOLS_SIGNS, type Sign } from './signs'
+import { Tip } from './Tip'
+import { Tour } from './Tour'
 import { Layers } from './Layers'
 import { useLeave } from './motion'
 import { ShapePicker } from './ShapePicker'
@@ -44,6 +50,8 @@ export function App() {
       <TitleBar openMenu={setMenu} />
       <Safe key={view}>{view === 'home' ? <Home openMenu={setMenu} /> : <Workspace openMenu={setMenu} />}</Safe>
       {toast && <Toast key={toast.id} text={toast.text} bad={toast.bad} />}
+      <Tour />
+      <Tip />
       <Splash />
       {menu && <Menu menu={menu} close={closeMenu} />}
       <Safe><Dialogs /></Safe>
@@ -71,7 +79,7 @@ class Safe extends Component<{ children: ReactNode }, { error: Error | null }> {
 function Toast({ text, bad }: { text: string; bad?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   useLeave(ref, { opacity: 0, transform: 'translateY(6px)' }, 160)
-  return <div ref={ref} className={`toast ${bad ? 'bad' : ''}`} role="status">{text}</div>
+  return <div ref={ref} className={`toast ${bad ? 'bad' : ''}`} role="status">{bad && <TriangleAlert size={16} />}{text}</div>
 }
 
 function Workspace({ openMenu }: { openMenu: (m: MenuState) => void }) {
@@ -134,17 +142,21 @@ function Workspace({ openMenu }: { openMenu: (m: MenuState) => void }) {
 
 function TitleBar({ openMenu }: { openMenu: (m: MenuState) => void }) {
   const view = useApp((s) => s.view)
-  const gear = <IconButton label="Configurações" keys="Ctrl+," onClick={act.ajustes.run}><Settings2 size={16} /></IconButton>
+  usePrefs((p) => p.keys)
+  const gear = <>
+    <button type="button" className="icon-btn" aria-label="Ajuda" aria-haspopup="menu" title="Ajuda" data-tecla={keyOf('ajuda')} data-sobre="Tutorial, símbolos e atalhos." onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openMenu({ x: r.left - 120, y: r.bottom + 4, items: ['tutorial', 'ajuda', 'atalhos'] }) }}><CircleHelp size={17} /></button>
+    <IconButton label="Configurações" acao="ajustes" sobre="Aparência, acessibilidade, sons, atalhos e pasta."><Settings size={17} /></IconButton>
+  </>
   if (view === 'home') return <header className="titlebar"><span className="brand still"><Mark />ThinkDraw</span><span /><span /><div className="actions">{gear}</div></header>
   return (
     <header className="titlebar">
       <Trail openMenu={openMenu} />
       <span />
-      <button type="button" className="search" onClick={act.comandos.run}><Search size={14} /><span>Buscar</span><kbd>Ctrl+K</kbd></button>
+      <button type="button" className="search" onClick={act.comandos.run}><Search size={14} /><span>Buscar</span><kbd>{keyOf('comandos')}</kbd></button>
       <div className="actions">
         {gear}
         <Ties />
-        <button type="button" className="primary" onClick={act.exportar.run} title="Exportar  (Ctrl+E)"><Share size={14} /><span>Exportar</span></button>
+        <button type="button" className="primary" onClick={act.exportar.run} title="Exportar" data-tecla={keyOf('exportar')} data-sobre="Gera PNG, SVG ou PDF."><Download size={15} /><span>Exportar</span></button>
       </div>
     </header>
   )
@@ -161,7 +173,7 @@ function Trail({ openMenu }: { openMenu: (m: MenuState) => void }) {
   }
   return (
     <nav className="trail" aria-label="Caminho">
-      <button type="button" className="brand" title="Meus boards  (Ctrl+H)" aria-label="Meus boards" onClick={act.inicio.run}><Mark /></button>
+      <button type="button" className="back" title="Voltar para Meus boards" data-tecla={keyOf('inicio')} data-sobre="Este board se salva sozinho." onClick={act.inicio.run}><ArrowLeft size={16} />Boards</button><i>/</i>
       {trail.slice(-2).map((t) => <span key={t.id}><button type="button" className="step" onClick={() => void openBoard(t.id)}>{t.name}</button><i>/</i></span>)}
       <button type="button" className="docname" aria-haspopup="menu" onClick={open}><span>{doc.name}</span><ChevronDown size={13} /></button>
       {!doc.library && <em className="state">{dirty ? 'não salvo' : 'arquivo avulso'}</em>}
@@ -207,22 +219,24 @@ function Ties() {
   )
 }
 
-const TOOLS: [Tool, string, typeof Hand][] = [['select', 'selecionar', MousePointer2], ['hand', 'mover-tela', Hand], ['link', 'seta', MoveUpRight], ['line', 'linha', Slash], ['draw', 'lapis', Pencil], ['text', 'texto', Type], ['eraser', 'borracha', Eraser]]
+/** Item da barra: símbolo e nome juntos. */
+function Item({ sign, id, active, disabled, run }: { sign: Sign; id: string; active?: boolean; disabled?: boolean; run?: () => void }) {
+  return <IconButton label={sign.nome} acao={sign.acao} sobre={sign.sobre} active={active} disabled={disabled} som={id in TOOLS_SIGNS || id in HISTORY ? '' : undefined} sinal={id} className={id in TOOLS_SIGNS || id in HISTORY ? '' : 'drawer-btn'} onClick={run}>{sign.icon}<small>{sign.nome}</small></IconButton>
+}
+const DRAWERS: Record<string, Drawer> = { biblioteca: 'formas', icones: 'icones', camadas: 'camadas' }
 function Rail() {
   const tool = useApp((s) => s.tool), shape = useApp((s) => s.shape), drawer = useApp((s) => s.drawer), past = useApp((s) => s.past.length), future = useApp((s) => s.future.length)
   return (
-    <nav className="rail" aria-label="Ferramentas">
-      <IconButton label="Formas" keys="S" active={drawer === 'formas'} className="drawer-btn" onClick={act.biblioteca.run}><Shapes size={18} /></IconButton>
-      <IconButton label="Ícones" keys="I" active={drawer === 'icones'} className="drawer-btn" onClick={act.icones.run}><Blocks size={18} /></IconButton>
-      <IconButton label="Camadas" keys="C" active={drawer === 'camadas'} className="drawer-btn" onClick={act.camadas.run}><LayersIcon size={18} /></IconButton>
-      <IconButton label="Diagrama por texto" keys="Ctrl+M" onClick={act.diagrama.run}><Workflow size={18} /></IconButton>
+    <nav className="rail" aria-label="Barra lateral">
+      <div role="group" aria-label="Painéis">{PANELS.map((p) => <Item key={p.nome} id={p.acao!} sign={p} active={DRAWERS[p.acao!] ? drawer === DRAWERS[p.acao!] : undefined} />)}</div>
       <hr />
-      {TOOLS.slice(0, 2).map(([t, id, Icon]) => <IconButton key={t} label={act[id].nome} keys={act[id].keys![0]} active={tool === t} som="" onClick={act[id].run}><Icon size={18} /></IconButton>)}
-      <IconButton label={SHAPES[shape].nome} active={tool === 'shape'} som="" onClick={() => act[`forma-${shape}`].run()}><ShapeIcon kind={shape} size={22} /></IconButton>
-      {TOOLS.slice(2).map(([t, id, Icon]) => <IconButton key={t} label={act[id].nome} keys={act[id].keys![0]} active={tool === t} som="" onClick={act[id].run}><Icon size={18} /></IconButton>)}
+      <div role="group" aria-label="Ferramentas">
+        {(Object.keys(TOOLS_SIGNS) as (keyof typeof TOOLS_SIGNS)[]).map((t) => t === 'shape'
+          ? <Item key={t} id={t} sign={{ ...TOOLS_SIGNS.shape, icon: <ShapeIcon kind={shape} size={21} />, sobre: `${SHAPES[shape].nome}. ${TOOLS_SIGNS.shape.sobre}` }} active={tool === t} run={act[`forma-${shape}`].run} />
+          : <Item key={t} id={t} sign={TOOLS_SIGNS[t]} active={tool === t} />)}
+      </div>
       <span className="grow" />
-      <IconButton label="Desfazer" keys="Ctrl+Z" disabled={!past} som="" onClick={act.desfazer.run}><Undo2 size={18} /></IconButton>
-      <IconButton label="Refazer" keys="Ctrl+Y" disabled={!future} som="" onClick={act.refazer.run}><Redo2 size={18} /></IconButton>
+      <div role="group" aria-label="Histórico"><Item id="undo" sign={HISTORY.undo} disabled={!past} /><Item id="redo" sign={HISTORY.redo} disabled={!future} /></div>
     </nav>
   )
 }
@@ -235,7 +249,7 @@ function Library({ openMenu }: { openMenu: (m: MenuState) => void }) {
   const head = (
     <div className="lib-tabs">
       <div role="tablist"><button type="button" role="tab" aria-selected={open === 'formas'} onClick={() => set({ drawer: 'formas' })}>Formas</button><button type="button" role="tab" aria-selected={open === 'icones'} onClick={() => set({ drawer: 'icones' })}>Ícones</button><button type="button" role="tab" aria-selected={open === 'camadas'} onClick={() => set({ drawer: 'camadas' })}>Camadas</button></div>
-      <IconButton label="Fechar painel" onClick={() => set({ drawer: null })}><ChevronLeft size={16} /></IconButton>
+      <IconButton label="Fechar painel" sobre="Abra de novo pela barra lateral." onClick={() => set({ drawer: null })}><ChevronLeft size={16} /></IconButton>
     </div>
   )
   if (open === 'camadas') return <aside className="panel library" aria-label="Camadas">{head}<Layers openMenu={openMenu} /></aside>
@@ -250,7 +264,7 @@ function Library({ openMenu }: { openMenu: (m: MenuState) => void }) {
           return list.length ? (
             <section key={g}><h2>{g}</h2><div className="shapes">
               {list.map((k) => (
-                <button key={k} type="button" draggable aria-pressed={tool === 'shape' && shape === k} title={SHAPES[k].nome} onDragStart={(e) => { e.dataTransfer.setData(DRAG, k); e.dataTransfer.effectAllowed = 'copy' }} onClick={act[`forma-${k}`].run}>
+                <button key={k} type="button" draggable aria-pressed={tool === 'shape' && shape === k} title={SHAPES[k].nome} data-tecla={keyOf(`forma-${k}`)} onDragStart={(e) => { e.dataTransfer.setData(DRAG, k); e.dataTransfer.effectAllowed = 'copy' }} onClick={act[`forma-${k}`].run}>
                   <ShapeIcon kind={k} size={32} /><span>{SHAPES[k].nome}</span>
                 </button>
               ))}
@@ -273,7 +287,7 @@ function Footer({ openMenu }: { openMenu: (m: MenuState) => void }) {
         {pages.map((p, i) => naming === p.id
           ? <input key={p.id} autoFocus defaultValue={p.name} aria-label="Nome da página" onFocus={(e) => e.target.select()} onBlur={(e) => rename(p.id, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setNaming(null) }} />
           : (
-            <button key={p.id} type="button" role="tab" aria-selected={p.id === page} title="Duplo clique renomeia. Botão direito mostra mais opções." onClick={() => goToPage(p.id)} onDoubleClick={() => setNaming(p.id)}
+            <button key={p.id} type="button" role="tab" aria-selected={p.id === page} title={`${p.name}\nDuplo clique renomeia. Botão direito mostra mais opções.`} onClick={() => goToPage(p.id)} onDoubleClick={() => setNaming(p.id)}
               onContextMenu={(e) => {
                 e.preventDefault()
                 openMenu({
@@ -287,11 +301,12 @@ function Footer({ openMenu }: { openMenu: (m: MenuState) => void }) {
           ))}
         <IconButton label="Nova página" onClick={() => addPage()}><Plus size={16} /></IconButton>
       </div>
+      <Hint />
       <div className="view">
-        <IconButton label="Afastar" keys="Ctrl+-" onClick={act['zoom-menos'].run}><Minus size={16} /></IconButton>
-        <button type="button" className="zoom" title="Voltar a 100%  (Ctrl+0)" onClick={act['zoom-100'].run}>{Math.round(z * 100)}%</button>
-        <IconButton label="Aproximar" keys="Ctrl+=" onClick={act['zoom-mais'].run}><Plus size={16} /></IconButton>
-        <IconButton label={act['ver-tudo'].nome} keys="Shift+1" onClick={act['ver-tudo'].run}><Maximize size={15} /></IconButton>
+        <IconButton acao="zoom-menos"><Minus size={16} /></IconButton>
+        <button type="button" className="zoom" title="Voltar a 100%" data-tecla={keyOf('zoom-100')} onClick={act['zoom-100'].run}>{Math.round(z * 100)}%</button>
+        <IconButton acao="zoom-mais"><Plus size={16} /></IconButton>
+        <IconButton acao="ver-tudo"><Maximize size={15} /></IconButton>
       </div>
     </footer>
   )

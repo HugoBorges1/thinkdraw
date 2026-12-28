@@ -11,7 +11,9 @@ import { exportDrawing, inlineImages, type ExportOptions } from '../files'
 import { elementsOf, fitView, get, insert, picked, set, useApp, viewCenter, type Ask, type Pick } from '../state/store'
 import { useLeave } from './motion'
 import { Settings } from './Settings'
-import { keyLabel, Templates, Thumb } from './parts'
+import { Templates, Thumb } from './parts'
+import { keyOf } from '../keys'
+import { Help } from './Help'
 
 const close = () => set({ dialog: null, ask: null, pick: null })
 
@@ -40,7 +42,7 @@ export function Dialogs() {
   if (d === 'comandos') return <Palette />
   if (d === 'texto') return <FromText />
   if (d === 'exportar') return <Export />
-  if (d === 'atalhos') return <Shortcuts />
+  if (d === 'ajuda') return <Dialog title="Central de ajuda" className="helpbox"><Head title="Central de ajuda" /><Help /></Dialog>
   if (d === 'ajustes') return <Dialog title="Configurações" className="set"><Head title="Configurações" /><Settings /></Dialog>
   return null
 }
@@ -51,7 +53,7 @@ function Palette() {
   const [q, setQ] = useState(''), [at, setAt] = useState(0), list = useRef<HTMLUListElement>(null)
   const items = useMemo(() => {
     const words = plain(q).split(/\s+/).filter(Boolean), ok = (s: string) => words.every((w) => plain(s).includes(w))
-    const cmds = ACTIONS.filter((a) => !a.hidden && canRun(a) && ok(`${a.nome} ${a.grupo}`)).map((a) => ({ id: a.id, nome: a.nome, info: a.grupo, keys: a.keys?.[0], run: a.run }))
+    const cmds = ACTIONS.filter((a) => !a.hidden && canRun(a) && ok(`${a.nome} ${a.grupo}`)).map((a) => ({ id: a.id, nome: a.nome, info: a.grupo, keys: keyOf(a.id), run: a.run }))
     const boards = (get().lib?.boards ?? []).filter((b) => ok(`${b.name} ${b.folder}`)).sort((a, b) => b.modified - a.modified).slice(0, words.length ? 12 : 4)
       .map((b) => ({ id: b.id, nome: b.name, info: b.folder ? `Board em ${b.folder}` : 'Board', keys: undefined as string | undefined, run: () => void openBoard(b.id) }))
     if (!words.length) return [...boards, ...cmds]
@@ -77,7 +79,7 @@ function Palette() {
       <ul id="resultados" role="listbox" ref={list}>
         {items.map((it, i) => (
           <li key={it.id} id={`r-${it.id}`} role="option" aria-selected={i === at} onPointerMove={() => setAt(i)} onClick={() => go(i)}>
-            <span>{it.nome}</span><small>{it.info}</small>{it.keys && <kbd>{keyLabel(it.keys)}</kbd>}
+            <span>{it.nome}</span><small>{it.info}</small>{it.keys && <kbd>{it.keys}</kbd>}
           </li>
         ))}
         {!items.length && <li className="empty">Nada encontrado para “{q}”.</li>}
@@ -148,26 +150,6 @@ function Export() {
           {out && <p className="hint">{o.format === 'png' ? `${out.w * o.scale} × ${out.h * o.scale} pixels` : 'Vetorial: amplia sem perder qualidade.'}</p>}
           <button type="button" className="primary" disabled={!out || busy} onClick={() => void run()}>Exportar {o.format.toUpperCase()}</button>
         </div>
-      </div>
-    </Dialog>
-  )
-}
-
-const GESTURES: [string, string][] = [
-  ['Arrastar com Espaço ou botão do meio', 'Move a tela'], ['Ctrl + rolagem', 'Aproxima e afasta'], ['Duplo clique no vazio', 'Escreve um texto'], ['Duplo clique numa forma', 'Edita o texto dela'],
-  ['Duplo clique num portal', 'Abre o outro board'], ['Clicar no + ao lado da forma', 'Cria outra igual, já ligada'], ['Clicar no botão junto do +', 'Escolhe a forma nova'], ['Arrastar o +', 'Puxa um conector'], ['Alt ao arrastar', 'Deixa uma cópia no lugar'], ['Shift ao desenhar', 'Mantém a proporção'], ['Ctrl ao arrastar', 'Ignora o encaixe'],
-]
-function Shortcuts() {
-  const groups = [...new Set(ACTIONS.map((a) => a.grupo))]
-  return (
-    <Dialog title="Atalhos do teclado" className="shortcuts">
-      <Head title="Atalhos do teclado" />
-      <div className="columns">
-        <section><h2>Mouse</h2><dl>{GESTURES.map(([k, v]) => <div key={k}><dt>{v}</dt><dd>{k}</dd></div>)}</dl></section>
-        {groups.map((g) => {
-          const list = ACTIONS.filter((a) => a.grupo === g && a.keys)
-          return list.length ? <section key={g}><h2>{g}</h2><dl>{list.map((a) => <div key={a.id}><dt>{a.nome}</dt><dd><kbd>{keyLabel(a.keys![0])}</kbd></dd></div>)}</dl></section> : null
-        })}
       </div>
     </Dialog>
   )

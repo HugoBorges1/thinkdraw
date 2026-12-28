@@ -317,16 +317,23 @@ for (const [name, fn] of Object.entries(handlers)) {
   })
 }
 let shown = ''
-ipcMain.on('status', (e, s: { title: string; dirty: boolean; auto: boolean; theme: 'perola' | 'noite' }) => {
+ipcMain.on('status', (e, s: { title: string; dirty: boolean; auto: boolean; theme: 'perola' | 'noite'; zoom: number }) => {
   if (!win || e.sender !== win.webContents) return
   dirty = s.dirty
   auto = s.auto
   title = s.title
   win.setTitle(`${s.dirty ? '• ' : ''}${s.title} - ThinkDraw`)
   const theme = s.theme === 'noite' ? 'noite' : 'perola'
-  if (theme === shown) return
-  shown = theme
-  win.setTitleBarOverlay({ ...CHROME[theme], height: 43 })
+  const zoom = typeof s.zoom === 'number' ? Math.min(1.5, Math.max(0.8, s.zoom)) : 1
+  if (zoom !== win.webContents.getZoomFactor()) {
+    win.webContents.setZoomFactor(zoom)
+    // Com tudo maior, a janela também não pode encolher tanto. Mas nunca exige mais que a tela.
+    const { width, height } = screen.getDisplayMatching(win.getBounds()).workArea
+    win.setMinimumSize(Math.min(width, Math.round(860 * zoom)), Math.min(height, Math.round(560 * zoom)))
+  }
+  if (`${theme}${zoom}` === shown) return
+  shown = `${theme}${zoom}`
+  win.setTitleBarOverlay({ ...CHROME[theme], height: Math.round(43 * zoom) })
   win.setBackgroundColor(CHROME[theme].color)
   void writeSafe(data(THEME), JSON.stringify({ theme })).catch(() => {})
 })

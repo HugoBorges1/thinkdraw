@@ -65,6 +65,9 @@ async function missingThumbs() {
 /** Lê a biblioteca de ícones do disco. Enquanto isso não der certo, nada é gravado por cima dela. */
 export async function loadIcons() { set({ icons: await bridge.icons() }) }
 
+/** Refaz todas as miniaturas, por exemplo depois de trocar a paleta de cores. */
+export function redrawThumbs() { for (const b of get().lib?.boards ?? []) stale.add(b.id); void missingThumbs() }
+
 export const connections = () => { const s = get(); return s.lib && s.doc.library ? s.lib.boards.find((b) => b.id === s.doc.id) : undefined }
 
 // ---- Salvar --------------------------------------------------------------------

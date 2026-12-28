@@ -7,7 +7,9 @@ import { bridge } from '../bridge'
 import { neighbours } from '../core/graph'
 import { set, useApp, type HomeView } from '../state/store'
 import { BoardMap } from './BoardMap'
+import { setPrefs, usePrefs } from '../state/prefs'
 import { useFlip } from './motion'
+import { Mark } from './Splash'
 import { Templates, Thumb, type MenuState } from './parts'
 
 const DRAG = 'application/x-prancheta-board'
@@ -49,7 +51,7 @@ export function Home({ openMenu }: { openMenu: (m: MenuState) => void }) {
       .filter((b) => { const t = plain(`${b.name} ${b.folder} ${b.text}`); return words.every((w) => t.includes(w)) })
       .sort((a, b) => (home.sort === 'nome' ? a.name.localeCompare(b.name, 'pt-BR', { numeric: true }) : home.sort === 'criado' ? b.created - a.created : b.modified - a.modified))
   }, [boards, home, meta])
-  const cards = useRef<HTMLDivElement>(null)
+  const cards = useRef<HTMLDivElement>(null), fresh = usePrefs((p) => p.tour === 'novo')
   useFlip(cards, `${home.tab}|${home.folder}|${list.map((b) => b.id).join()}`)
   if (!lib) return (
     <div className="home"><Moon />
@@ -106,6 +108,7 @@ export function Home({ openMenu }: { openMenu: (m: MenuState) => void }) {
         </header>
         {home.tab === 'mapa' ? <BoardMap boards={list} all={boards} openMenu={openMenu} /> : (
           <div className="shelf-scroll">
+            {fresh && <div className="invite"><Mark /><div><strong>Primeira vez aqui?</strong><p>Em dois minutos você desenha, liga e guarda o seu primeiro diagrama.</p></div><button type="button" className="primary" onClick={act.tutorial.run}>Fazer o tutorial</button><button type="button" className="soft" onClick={() => setPrefs({ tour: 'visto' })}>Agora não</button></div>}
             {list.length > 0 && (
               <div className="cards" ref={cards}>
                 {list.map((b) => {

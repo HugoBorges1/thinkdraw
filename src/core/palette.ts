@@ -1,4 +1,5 @@
 import type { Color, FontName } from './types'
+import { VISIONS, type Vision } from './vision'
 
 export type Theme = 'perola' | 'noite'
 
@@ -18,13 +19,18 @@ export const TONES: Record<string, Tone> = {
 
 export const PAPER: Record<Theme, string> = { perola: '#f3f3f6', noite: '#191b21' }
 
+let vision: Vision = 'comum'
+/** Troca a paleta de todo o app: folha, painéis, miniaturas e exportação. */
+export const setVision = (v: Vision) => { vision = v }
+
 /** Resolve uma cor de instrução de desenho. Prefixos: `f:` preenchimento, `h:` hachura. */
 export function paint(color: Color, theme: Theme): string {
   let slot = 0
   if (color.startsWith('f:')) { slot = 1; color = color.slice(2) }
   else if (color.startsWith('h:')) { slot = 2; color = color.slice(2) }
   if (color === 'papel') return PAPER[theme]
-  return Object.hasOwn(TONES, color) ? TONES[color][theme][slot] : color
+  if (!Object.hasOwn(TONES, color)) return color
+  return (VISIONS[vision]?.[theme][color] ?? TONES[color][theme])[slot]
 }
 
 /**

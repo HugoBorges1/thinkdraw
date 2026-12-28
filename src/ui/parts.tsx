@@ -7,11 +7,11 @@ import { shapeGeo, SHAPES } from '../core/shapes'
 import { toSvg } from '../core/svg'
 import { TEMPLATES, type Template } from '../core/templates'
 import type { ShapeKind } from '../core/types'
+import { keyOf } from '../keys'
 import { som } from '../sound/engine'
+import { usePrefs } from '../state/prefs'
 import { useApp } from '../state/store'
 import { useLeave } from './motion'
-
-export const keyLabel = (k: string) => k.replace('Delete', 'Del')
 
 export function ShapeIcon({ kind, size = 28 }: { kind: ShapeKind; size?: number }) {
   const { w, h } = SHAPES[kind], k = (size - 3) / Math.max(w, h)
@@ -29,11 +29,14 @@ export function ShapeIcon({ kind, size = 28 }: { kind: ShapeKind; size?: number 
   )
 }
 
-export function IconButton({ label, keys, active, disabled, onClick, children, className = '', som: own }: {
-  label: string; keys?: string; active?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode; className?: string; /** Som próprio; vazio cala o clique. */ som?: string
+/** Botão de símbolo. Com `acao`, o nome e o atalho vêm da própria ação e acompanham as trocas de tecla. */
+export function IconButton({ label, acao, sobre, active, disabled, onClick, children, className = '', som: own, sinal }: {
+  label?: string; acao?: string; sobre?: string; active?: boolean; disabled?: boolean; onClick?: () => void; children: ReactNode; className?: string; /** Som próprio; vazio cala o clique. */ som?: string; sinal?: string
 }) {
+  usePrefs((p) => p.keys)
+  const name = label ?? (acao ? act[acao].nome.replace(/…$/, '') : '')
   return (
-    <button type="button" data-som={own} className={`icon-btn ${className}`} aria-label={label} aria-pressed={active} title={keys ? `${label}  (${keyLabel(keys)})` : label} disabled={disabled} onClick={onClick}>
+    <button type="button" data-som={own} data-sinal={sinal} data-tecla={acao ? keyOf(acao) : undefined} data-sobre={sobre} className={`icon-btn ${className}`} aria-label={name} aria-pressed={active} title={name} disabled={disabled} onClick={onClick ?? (acao ? act[acao].run : undefined)}>
       {children}
     </button>
   )
@@ -72,7 +75,7 @@ export function Menu({ menu, close }: { menu: MenuState; close: () => void }) {
         const a: Action = act[id]
         return (
           <button key={id} type="button" role="menuitem" disabled={!canRun(a)} onClick={() => go(a.run)}>
-            <span>{a.nome}</span>{a.keys && <kbd>{keyLabel(a.keys[0])}</kbd>}
+            <span>{a.nome}</span>{keyOf(id) && <kbd>{keyOf(id)}</kbd>}
           </button>
         )
       })}

@@ -1,7 +1,7 @@
 {
   "name": "thinkdraw",
   "productName": "ThinkDraw",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Boards para rascunhos, fluxogramas e arquiteturas de software, conectados entre si. Roda localmente no Windows.",
   "author": "Hugo Borges",
   "license": "MIT",
@@ -23,8 +23,10 @@
   "devDependencies": {
     "@dagrejs/dagre": "^3.1.5",
     "@fontsource/architects-daughter": "^5.3.1",
+    "@fontsource/atkinson-hyperlegible": "^6.0.0",
     "@fontsource/barlow": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/opendyslexic": "^6.0.0",
     "@fontsource/patrick-hand": "^5.3.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
@@ -48,8 +50,10 @@
   "bundled": [
     "@dagrejs/dagre",
     "@fontsource/architects-daughter",
+    "@fontsource/atkinson-hyperlegible",
     "@fontsource/barlow",
     "@fontsource/jetbrains-mono",
+    "@fontsource/opendyslexic",
     "@fontsource/patrick-hand",
     "dompurify",
     "lucide-react",

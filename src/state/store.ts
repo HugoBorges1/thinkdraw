@@ -9,11 +9,13 @@ import type { Theme } from '../core/palette'
 import { som } from '../sound/engine'
 import type { EventId } from '../sound/events'
 import { calm } from './prefs'
+import { keyOf } from '../keys'
 import type { El, Head, Layer, Page, Pt, Rect, Route, ShapeKind, Style } from '../core/types'
 
 export type Tool = 'select' | 'hand' | 'shape' | 'text' | 'link' | 'line' | 'draw' | 'eraser'
 export interface Camera { x: number; y: number; z: number }
-export type Dialog = null | 'comandos' | 'texto' | 'exportar' | 'atalhos' | 'novo' | 'modelo' | 'ajustes'
+export type Dialog = null | 'comandos' | 'texto' | 'exportar' | 'novo' | 'modelo' | 'ajustes' | 'ajuda'
+export type SettingsTab = 'aparencia' | 'acesso' | 'quadro' | 'sons' | 'atalhos' | 'boards' | 'sobre'
 export type Drawer = null | 'formas' | 'icones' | 'camadas'
 /** Documento aberto. Com `library`, é um board da pasta de boards e se salva sozinho. */
 export interface Current { id: string; name: string; folder: string; library: boolean; stored: boolean }
@@ -56,6 +58,9 @@ export interface State {
   editing: string | null
   dialog: Dialog
   drawer: Drawer
+  tab: SettingsTab
+  /** Passo do tutorial em andamento. */
+  tour: number | null
   /** Camada em que se desenha, por página. */
   layer: Record<string, string>
   /** Lista de fontes aberta ao lado da aparência. */
@@ -71,7 +76,7 @@ export const useApp = create<State>(() => ({
   view: 'home', home: { tab: 'todos', folder: '', q: '', sort: 'modificado' }, doc: blankDoc(), trail: [], lib: null, icons: null, libError: null, ask: null, pick: null,
   pages: doc.pages, page: doc.pages[0].id, selection: [], past: [], future: [], saved: doc.pages, path: null,
   tool: 'select', shape: 'rounded', toolLock: false, style: BASE_STYLE, link: { route: 'ortho', headA: 'none', headB: 'arrow' },
-  cameras: {}, theme: 'perola', grid: true, snap: true, editing: null, dialog: null, drawer: 'formas', layer: {}, fonts: false, fontTick: 0, toast: null,
+  cameras: {}, theme: 'perola', grid: true, snap: true, editing: null, dialog: null, drawer: 'formas', tab: 'aparencia', tour: null, layer: {}, fonts: false, fontTick: 0, toast: null,
 }))
 export const get = useApp.getState
 export const set = useApp.setState
@@ -92,6 +97,7 @@ export const setCamera = (c: Camera) => set((s) => ({ cameras: { ...s.cameras, [
 export const selected = () => { const ids = new Set(get().selection); return elements().filter((e) => ids.has(e.id)) }
 export const isDirty = (s: State) => s.pages !== s.saved
 
+const undoTip = () => { const k = keyOf('desfazer'); return k ? `${k} desfaz.` : 'Dá para desfazer.' }
 let toastId = 0
 export function toast(text: string, bad = false, sound: EventId | null = bad ? 'erro' : 'aviso') {
   const id = ++toastId
@@ -343,7 +349,7 @@ export function removeLayer(id: string) {
   if (!l || layersOf(s).length < 2) return
   const list = elements(), scene = Scene.of(list), rest = scene.extract(list.filter((e) => e.layer !== id)), n = list.length - rest.length
   changeLayers((all) => all.filter((x) => x.id !== id), () => rest)
-  toast(n ? `${l.name} apagada com ${n} ${n === 1 ? 'elemento' : 'elementos'}. Ctrl+Z desfaz.` : `${l.name} apagada`)
+  toast(n ? `${l.name} apagada com ${n} ${n === 1 ? 'elemento' : 'elementos'}. ${undoTip()}` : `${l.name} apagada`)
 }
 /** Leva elementos para uma camada: ao topo dela ou logo atrás de `behind`. */
 export function moveToLayer(ids: string[], layer: string, behind?: string) {
@@ -377,7 +383,7 @@ export function removePage(id: string) {
   if (s.pages.length < 2) return
   const i = s.pages.findIndex((p) => p.id === id), rest = s.pages.filter((p) => p.id !== id)
   changePages(() => rest, { page: s.page === id ? rest[Math.max(0, i - 1)].id : s.page, selection: [], editing: null })
-  toast('Página apagada. Ctrl+Z desfaz.')
+  toast(`Página apagada. ${undoTip()}`)
 }
 export const renamePage = (id: string, name: string) => changePages((l) => l.map((p) => (p.id === id ? { ...p, name } : p)))
 export function duplicatePage(id: string) {
