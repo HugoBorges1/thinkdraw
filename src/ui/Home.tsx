@@ -128,7 +128,7 @@ export function Home({ openMenu }: { openMenu: (m: MenuState) => void }) {
             {!list.length && (home.q ? <p className="nothing">Nenhum board com “{home.q}”.</p>
               : home.tab === 'favoritos' ? <p className="nothing">Clique na estrela de um board para ele aparecer aqui.</p>
               : home.tab === 'colecao' ? <p className="nothing">Coleção vazia. Crie um board aqui ou arraste um de Todos.</p>
-              : <div className="begin"><h2>Seu primeiro board</h2><p>Comece em branco ou abra um modelo. Tudo fica salvo no seu computador.</p><Templates onPick={(t) => void newBoard('', t.make())} /></div>)}
+              : <div className="begin"><h2>Seu primeiro board</h2><p>Comece em branco ou abra um modelo. Tudo fica salvo no seu computador.</p><Templates onBlank={() => void newBoard()} onPick={(t) => void newBoard('', t.make())} /></div>)}
             {home.tab === 'todos' && !home.q && outside.length > 0 && (
               <section className="outside"><h2>Arquivos de outras pastas</h2>{outside.slice(0, 6).map((f) => <button key={f.path} type="button" onClick={() => void openRecent(f.path)}><strong>{f.name}</strong><small>{f.path}</small></button>)}</section>
             )}

@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom'
 import type { BoardInfo, LibraryMeta, LibraryState, OpenedFile, Relation } from '../electron/api'
 import { bridge } from './bridge'
+import { loadFont } from './fonts'
 import { setBoardCards } from './core/display'
 import { makeBoard, newPage, parseDoc, serialize, uid } from './core/model'
 import { toThumb } from './core/paint'
@@ -38,6 +39,7 @@ export async function refresh() {
 
 async function makeThumb(info: BoardInfo, pages: readonly Page[]) {
   const list = pages.find((p) => p.elements.length)?.elements ?? []
+  await Promise.all([...new Set(list.map((e) => e.font))].map(loadFont))
   for (const theme of ['perola', 'noite'] as const) await bridge.thumbSave(info.id, theme, new Uint8Array(await (await toThumb(list, theme)).arrayBuffer()))
   made.set(info.id, Date.now())
   set((s) => (s.lib ? { lib: { ...s.lib } } : {}))
@@ -199,11 +201,11 @@ export const openBoard = (id: string) => attempt(async () => {
   const seen = from.findIndex((t) => t.id === id)
   await enter(id, seen >= 0 ? from.slice(0, seen) : from)
 })
-export const newBoard = (folder = '', list: El[] = []) => attempt(async () => {
+export const newBoard = (folder = '', list: El[] = [], name = '') => attempt(async () => {
   if (!(await settled())) return
-  // Em branco, só vira arquivo na primeira mudança; com modelo, já nasce salvo.
-  transition(() => { loadPages([newPage('Página 1', list)], blankDoc({ folder }), null, list.length > 0); set({ trail: [] }) }, undefined, list.length > 0)
-  if (list.length) await flush()
+  transition(() => { loadPages([newPage('Página 1', list)], blankDoc({ folder, ...(name.trim() ? { name: name.trim() } : {}) }), null, true); set({ trail: [] }) }, undefined, list.length > 0)
+  // Já nasce como arquivo: um board em branco também aparece na home.
+  await flush(true)
 })
 export const goHome = () => attempt(async () => {
   if (get().view === 'home' || !(await leave())) return
@@ -237,6 +239,9 @@ export const adoptPages = async (name: string, pages: Page[]) => {
   transition(() => { loadPages(pages, blankDoc({ name })); set({ trail: [] }) }, undefined, true)
   await flush(true)
 }
+
+/** Coleção em que um board novo deve nascer: a que está aberta. */
+export const hereFolder = () => { const s = get(); return s.view === 'home' ? (s.home.tab === 'colecao' ? s.home.folder : '') : s.doc.library ? s.doc.folder : '' }
 
 /** Traz um arquivo avulso para a pasta de boards, sem mexer no original. */
 export const adopt = () => attempt(async () => {

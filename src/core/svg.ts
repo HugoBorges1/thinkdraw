@@ -1,5 +1,5 @@
 import { corners, inflate, rectOf } from './geometry'
-import { FONTS, paint, PAPER, type Theme } from './palette'
+import { fontInfo, paint, PAPER, type Theme } from './palette'
 import { primsOf, type Prim } from './display'
 import { Scene } from './scene'
 import { textPath, titleFont } from './ttf'
@@ -15,7 +15,7 @@ const ANCHOR = { left: 'start', center: 'middle', right: 'end' } as Record<strin
 
 export function visualBounds(elements: readonly El[], margin = 0): Rect {
   const scene = Scene.of(elements)
-  return inflate(rectOf(elements.flatMap((e) => corners(scene.visual(e)))), margin)
+  return inflate(rectOf(elements.flatMap((e) => (e.off ? [] : corners(scene.visual(e))))), margin)
 }
 
 function prim(p: Prim, theme: Theme, clip: (area: Rect | string) => string, inline?: Map<string, string>): string {
@@ -35,7 +35,7 @@ function prim(p: Prim, theme: Theme, clip: (area: Rect | string) => string, inli
   if (p.k === 'text') {
     const spans = p.lines.map((l) => `<tspan x="${l.x}" y="${l.y}">${esc(l.t) || ' '}</tspan>`).join('')
     const weight = p.bold ? 700 : p.font === 'texto' ? 500 : 400
-    return `<text font-family="${esc(FONTS[p.font].css)}" font-size="${p.size}" font-weight="${weight}" fill="${paint(p.color, theme)}" text-anchor="${ANCHOR[p.align]}" xml:space="preserve">${spans}</text>`
+    return `<text font-family="${esc(fontInfo(p.font).css)}" font-size="${p.size}" font-weight="${weight}" fill="${paint(p.color, theme)}" text-anchor="${ANCHOR[p.align]}" xml:space="preserve">${spans}</text>`
   }
   const stroke = p.stroke ? ` stroke="${paint(p.stroke, theme)}" stroke-width="${p.width}"` : ''
   const dash = p.dash ? ` stroke-dasharray="${p.dash.join(' ')}"` : ''
@@ -57,7 +57,7 @@ export function toSvg(elements: readonly El[], opt: SvgOptions = {}): { svg: str
     defs.push(`<clipPath id="${id}"><path clip-rule="evenodd" d="${big}M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}Z"/></clipPath>`)
     return ` clip-path="url(#${id})"`
   }
-  const body = elements.map((e) => {
+  const body = elements.filter((e) => !e.off).map((e) => {
     const inner = primsOf(e, scene).map((p) => prim(p, theme, clip, opt.inline)).join('')
     const move = e.type === 'link' ? '' : ` transform="translate(${e.x} ${e.y})${e.angle ? ` rotate(${(e.angle * 180) / Math.PI} ${e.w / 2} ${e.h / 2})` : ''}"`
     return `<g${move}${e.opacity < 1 ? ` opacity="${e.opacity}"` : ''}>${inner}</g>`

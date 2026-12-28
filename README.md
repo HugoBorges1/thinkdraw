@@ -7,6 +7,7 @@ Boards para Windows: do rascunho à arquitetura de software, conectados entre si
 ## O que faz
 
 **Boards**
+- **Comece em branco** ou por um modelo (`Ctrl+N`).
 - **Home** com miniaturas, coleções, favoritos e busca por nome ou por texto dentro dos desenhos.
 - **Conexões.** Coloque um portal (`Shift+B`) e veja um board dentro do outro, ligue qualquer forma a um board (`Shift+L`) ou conecte dois boards arrastando no **Mapa**.
 - **Salvamento automático** em `Documentos\Prancheta`. Cada board é um arquivo `.prancheta`, e cada coleção é uma pasta. Dá para mudar o lugar na home.
@@ -17,6 +18,8 @@ Boards para Windows: do rascunho à arquitetura de software, conectados entre si
 - Ícones de uma cor só aceitam a cor do traço. "Copiar créditos dos ícones" monta a lista de autores.
 
 **Desenho**
+- **Camadas** (`C`): crie, renomeie, reordene, oculte e bloqueie, ou arraste objetos de uma para outra.
+- **Qualquer fonte:** todas as instaladas no Windows, mais arquivos TTF, OTF ou WOFF que você trouxer. O SVG leva a fonte junto quando o autor dela permite.
 - **Três acabamentos:** o mesmo desenho pode ser rascunho, caneta ou técnico.
 - **30 formas**, conectores que desviam do que está no caminho, páginas, grupos e alinhamento.
 - **Diagrama por texto** (`Ctrl+M`): escreva `Site -> API (api): HTTPS`. Também lê fluxogramas Mermaid.
@@ -61,6 +64,9 @@ Requer Node.js 22 ou mais novo.
 
 O código é [MIT](LICENSE). Inspirada em Excalidraw, Whimsical e draw.io, escrita do zero e sem vínculo com eles.
 
-**A fonte de título é exceção.** A Bitsumishi, de Levi, é gratuita só para projetos **não comerciais** ([aviso do autor](src/assets/bitsumishi/readme.txt)). O arquivo original segue intacto; os acentos são desenhados pelo app na memória. Para uso comercial, peça autorização ao autor ou troque a fonte em `src/fonts.ts`.
+**As fontes são exceção.**
+
+- **Titan Stele** (interface), da xType: gratuita, inclusive para uso comercial, nos textos fixos do app. Ela não pode ser oferecida para desenhar nem ter o arquivo publicado, por isso **não está no repositório**. [Como obter](src/assets/titan-stele/LEIA-ME.md); sem ela, a interface usa Barlow.
+- **Bitsumishi** (opção "Título" nos desenhos e nome dos portais), de Levi: gratuita só para projetos **não comerciais** ([aviso do autor](src/assets/bitsumishi/readme.txt)). O arquivo original segue intacto; os acentos são desenhados pelo app na memória. Para uso comercial, peça autorização ao autor ou troque a fonte em `src/fonts.ts`.
 
 As demais bibliotecas e fontes têm licenças livres, reunidas em `LICENCAS-DE-TERCEIROS.txt` junto do app. Cada ícone importado da web segue a licença do próprio conjunto.

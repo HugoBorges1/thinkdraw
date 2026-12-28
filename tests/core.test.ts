@@ -74,7 +74,8 @@ describe('formas', () => {
 describe('arquivo', () => {
   it('salva e abre sem perder nada', () => {
     const els = TEMPLATES.flatMap((t) => t.make()).concat(makeText(1, 2, 'çãé'))
-    expect(parseDoc(serialize([newPage('A', els)])).pages[0].elements).toEqual(JSON.parse(JSON.stringify(els)))
+    const page = newPage('A', els)
+    expect(JSON.parse(JSON.stringify(parseDoc(serialize([page])).pages[0].elements))).toEqual(JSON.parse(JSON.stringify(page.elements)))
   })
   it('recusa arquivos de outro tipo e ignora elementos inválidos', () => {
     expect(() => parseDoc('{')).toThrow()

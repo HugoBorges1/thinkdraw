@@ -40,9 +40,24 @@ export const PENS = [
   { mm: '1,4', px: 7, ring: '#7fa392' },
 ] as const
 
-export const FONTS: Record<FontName, { nome: string; css: string; line: number }> = {
+export interface FontInfo { nome: string; css: string; line: number }
+/** Fontes que vêm com o app. */
+export const FONTS: Record<string, FontInfo> = {
   mao: { nome: 'À mão', css: '"Architects Daughter", "Patrick Hand", cursive', line: 1.3 },
   titulo: { nome: 'Título', css: 'Bitsumishi, Barlow, sans-serif', line: 1.35 },
   texto: { nome: 'Texto', css: 'Barlow, "Segoe UI", sans-serif', line: 1.3 },
   codigo: { nome: 'Código', css: '"JetBrains Mono", Consolas, monospace', line: 1.4 },
+}
+
+/** Fonte de fora do app: deste computador ou adicionada pelo usuário. */
+export interface OtherFont { ps: string; family: string; style: string }
+const others = new Map<string, OtherFont>()
+export function knowFonts(list: Iterable<OtherFont>) { for (const f of list) others.set(f.ps, f) }
+export const isFont = (v: unknown): v is FontName => typeof v === 'string' && (Object.hasOwn(FONTS, v) || /^f:[^"\\<>{};\x00-\x1f]{1,120}$/.test(v))
+export const fontName = (f: OtherFont) => (/^(regular|normal|book|roman)$/i.test(f.style) ? f.family : `${f.family} ${f.style}`)
+
+export function fontInfo(id: FontName): FontInfo {
+  if (Object.hasOwn(FONTS, id)) return FONTS[id]
+  const ps = id.slice(2), f = others.get(ps), family = f && !/["\\<>{};]/.test(f.family) ? ` "${f.family}",` : ''
+  return { nome: f ? fontName(f) : ps, css: `"${id}",${family} Barlow, sans-serif`, line: 1.3 }
 }

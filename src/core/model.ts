@@ -3,7 +3,9 @@ import { layoutText, textWidth } from './text'
 import { tableRows, TABLE_PAD } from './display'
 import { shapeGeo } from './shapes'
 import type { Credit } from '../../electron/api'
-import type { BoardEl, Doc, El, End, IconEl, LinkEl, Page, Pt, ShapeEl, ShapeKind, Style, TextEl } from './types'
+import { settle } from './layers'
+import { isFont } from './palette'
+import type { BoardEl, Doc, El, End, IconEl, Layer, LinkEl, Page, Pt, ShapeEl, ShapeKind, Style, TextEl } from './types'
 
 export const uid = () => crypto.randomUUID().slice(0, 12)
 export const newSeed = () => 1 + Math.floor(Math.random() * 2 ** 30)
@@ -97,10 +99,10 @@ export function clone(list: El[], dx = 0, dy = 0): El[] {
   })
 }
 
-export const newPage = (name: string, elements: El[] = []): Page => ({ id: uid(), name, elements })
-export const newDoc = (): Doc => ({ app: 'prancheta', version: 2, pages: [newPage('Página 1')] })
+export const newPage = (name: string, elements: El[] = [], layers?: Layer[]): Page => settle({ id: uid(), name, elements, ...(layers ? { layers } : {}) })
+export const newDoc = (): Doc => ({ app: 'prancheta', version: 3, pages: [newPage('Página 1')] })
 
-export const serialize = (pages: Page[], id?: string) => JSON.stringify({ app: 'prancheta', version: 2, ...(id ? { id } : {}), pages } satisfies Doc, null, 1)
+export const serialize = (pages: Page[], id?: string) => JSON.stringify({ app: 'prancheta', version: 3, ...(id ? { id } : {}), pages } satisfies Doc, null, 1)
 
 /** Longe demais, a malha e as medidas perdem precisão. Nenhum desenho real chega perto. */
 const FAR = 1e6
@@ -121,11 +123,11 @@ export function parseElement(v: any): El | null {
   const B = BASE_STYLE
   const base = {
     id: str(v.id, '') || uid(), x: num(v.x, 0), y: num(v.y, 0), w: Math.max(1, num(v.w, 100)), h: Math.max(1, num(v.h, 60)),
-    angle: num(v.angle, 0), seed: typeof v.seed === 'number' && Number.isFinite(v.seed) ? v.seed : 1, ...(typeof v.group === 'string' ? { group: v.group } : {}), ...(v.locked === true ? { locked: true } : {}), ...(isId(v.goto) ? { goto: v.goto as string } : {}),
+    angle: num(v.angle, 0), seed: typeof v.seed === 'number' && Number.isFinite(v.seed) ? v.seed : 1, ...(typeof v.group === 'string' ? { group: v.group } : {}), ...(v.locked === true ? { locked: true } : {}), ...(v.hidden === true ? { hidden: true } : {}), ...(typeof v.layer === 'string' && v.layer ? { layer: v.layer } : {}), ...(isId(v.goto) ? { goto: v.goto as string } : {}),
     stroke: color(v.stroke, B.stroke), fill: color(v.fill, B.fill), textColor: color(v.textColor, B.textColor),
     fillStyle: one(v.fillStyle, ['solid', 'hachure', 'cross', 'dots'], B.fillStyle), width: Math.min(60, Math.max(0.25, num(v.width, B.width))),
     dash: one(v.dash, ['solid', 'dashed', 'dotted'], B.dash), finish: one(v.finish, ['rascunho', 'caneta', 'tecnico'], B.finish),
-    opacity: Math.min(1, Math.max(0.05, num(v.opacity, 1))), font: one(v.font, ['mao', 'titulo', 'texto', 'codigo'], B.font),
+    opacity: Math.min(1, Math.max(0.05, num(v.opacity, 1))), font: isFont(v.font) ? v.font : B.font,
     fontSize: Math.min(400, Math.max(4, num(v.fontSize, B.fontSize))), align: one(v.align, ['left', 'center', 'right'], B.align),
   } as const
   switch (v.type) {
@@ -166,11 +168,23 @@ export function parseElements(list: unknown): El[] {
   })
 }
 
+function parseLayers(list: unknown): Layer[] | undefined {
+  if (!Array.isArray(list)) return undefined
+  const seen = new Set<string>()
+  const out = list.slice(0, 500).flatMap((l: any, i): Layer[] => {
+    const id = str(l?.id, '').slice(0, 64)
+    if (!id || seen.has(id)) return []
+    seen.add(id)
+    return [{ id, name: str(l.name, '').slice(0, 80) || `Camada ${i + 1}`, ...(l.hidden === true ? { hidden: true } : {}), ...(l.locked === true ? { locked: true } : {}) }]
+  })
+  return out.length ? out : undefined
+}
+
 export function parseDoc(text: string): Doc {
   let raw: any
   try { raw = JSON.parse(text) } catch { throw new Error('O arquivo está corrompido ou não é um desenho da Prancheta.') }
   if (raw?.app !== 'prancheta' || !Array.isArray(raw.pages)) throw new Error('Este arquivo não é um desenho da Prancheta.')
-  if (raw.version > 2) throw new Error('Este desenho foi feito numa versão mais nova da Prancheta. Atualize o app para abrir.')
-  const pages: Page[] = raw.pages.map((p: any, i: number) => ({ id: uid(), name: str(p?.name, `Página ${i + 1}`), elements: parseElements(p?.elements) }))
-  return { app: 'prancheta', version: 2, ...(isId(raw.id) ? { id: raw.id } : {}), pages: pages.length ? pages : [newPage('Página 1')] }
+  if (raw.version > 3) throw new Error('Este desenho foi feito numa versão mais nova da Prancheta. Atualize o app para abrir.')
+  const pages: Page[] = raw.pages.map((p: any, i: number) => newPage(str(p?.name, `Página ${i + 1}`), parseElements(p?.elements), parseLayers(p?.layers)))
+  return { app: 'prancheta', version: 3, ...(isId(raw.id) ? { id: raw.id } : {}), pages: pages.length ? pages : [newPage('Página 1')] }
 }

@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { act, canRun, type Action } from '../actions'
 import type { BoardInfo } from '../../electron/api'
@@ -77,11 +78,13 @@ export function Menu({ menu, close }: { menu: MenuState; close: () => void }) {
   )
 }
 
-export function Templates({ onPick }: { onPick: (t: Template) => void }) {
+/** Pontos de partida. Com `onBlank`, o primeiro é um board em branco. */
+export function Templates({ onPick, onBlank }: { onPick: (t: Template) => void; onBlank?: () => void }) {
   const theme = useApp((s) => s.theme)
   const cards = useMemo(() => TEMPLATES.map((t) => ({ t, svg: `data:image/svg+xml;utf8,${encodeURIComponent(toSvg(t.make(), { theme, background: false, margin: 10 }).svg)}` })), [theme])
   return (
     <div className="templates">
+      {onBlank && <button type="button" className="blank" onClick={onBlank}><span className="thumb"><Plus size={26} strokeWidth={1.4} /></span><strong>Em branco</strong><small>Só a folha, sem nada desenhado</small></button>}
       {cards.map(({ t, svg }) => <button key={t.id} type="button" onClick={() => onPick(t)}><span className="thumb"><img src={svg} alt="" /></span><strong>{t.nome}</strong><small>{t.descricao}</small></button>)}
     </div>
   )

@@ -1,10 +1,10 @@
-import { FONTS } from './palette'
+import { fontInfo } from './palette'
 import type { FontName } from './types'
 
 type Measure = (text: string, font: FontName, size: number, bold: boolean) => number
 
 let ctx: CanvasRenderingContext2D | null = null
-export const cssFont = (font: FontName, size: number, bold: boolean) => `${bold ? 700 : font === 'texto' ? 500 : 400} ${size}px ${FONTS[font].css}`
+export const cssFont = (font: FontName, size: number, bold: boolean) => `${bold ? 700 : font === 'texto' ? 500 : 400} ${size}px ${fontInfo(font).css}`
 
 let measure: Measure = (text, font, size, bold) => {
   if (typeof document === 'undefined') return text.length * size * (bold ? 0.58 : 0.54)
@@ -22,6 +22,8 @@ export const graphemes = (s: string) => Array.from(segmenter.segment(s), (x) => 
 
 export interface TextLayout { lines: string[]; width: number; height: number; line: number }
 const cache = new Map<string, TextLayout>()
+/** As medidas mudam quando uma fonte termina de carregar. */
+export const forgetText = () => cache.clear()
 
 export function layoutText(text: string, font: FontName, size: number, maxWidth = Infinity, bold = false): TextLayout {
   const key = `${font}|${size}|${Math.round(maxWidth * 10)}|${bold}|${text}`
@@ -44,7 +46,7 @@ export function layoutText(text: string, font: FontName, size: number, maxWidth 
     }
     lines.push(line.trimEnd())
   }
-  const line = size * FONTS[font].line
+  const line = size * fontInfo(font).line
   const out = { lines, line, width: Math.max(0, ...lines.map(width)), height: lines.length * line }
   if (cache.size > 4000) cache.clear()
   cache.set(key, out)

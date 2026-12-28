@@ -4,13 +4,14 @@ import { boxBounds, isBox, Scene } from '../core/scene'
 import { center, contains, corners, rectOf, union } from '../core/geometry'
 import { arrange, type Flow } from '../core/layout'
 import { BASE_STYLE, clone, fit, newDoc, newPage, translate, uid } from '../core/model'
+import { isFree, newLayer, settle, usable } from '../core/layers'
 import type { Theme } from '../core/palette'
-import type { El, Head, Page, Pt, Rect, Route, ShapeKind, Style } from '../core/types'
+import type { El, Head, Layer, Page, Pt, Rect, Route, ShapeKind, Style } from '../core/types'
 
 export type Tool = 'select' | 'hand' | 'shape' | 'text' | 'link' | 'line' | 'draw' | 'eraser'
 export interface Camera { x: number; y: number; z: number }
-export type Dialog = null | 'comandos' | 'texto' | 'exportar' | 'atalhos'
-export type Drawer = null | 'formas' | 'icones'
+export type Dialog = null | 'comandos' | 'texto' | 'exportar' | 'atalhos' | 'novo' | 'modelo'
+export type Drawer = null | 'formas' | 'icones' | 'camadas'
 /** Documento aberto. Com `library`, é um board da pasta de boards e se salva sozinho. */
 export interface Current { id: string; name: string; folder: string; library: boolean; stored: boolean }
 export interface Ask { title: string; label: string; value: string; ok: string; run: (value: string) => void }
@@ -52,6 +53,12 @@ export interface State {
   editing: string | null
   dialog: Dialog
   drawer: Drawer
+  /** Camada em que se desenha, por página. */
+  layer: Record<string, string>
+  /** Lista de fontes aberta ao lado da aparência. */
+  fonts: boolean
+  /** Sobe quando uma fonte termina de carregar, para tudo ser medido e desenhado de novo. */
+  fontTick: number
   toast: { text: string; bad?: boolean; id: number } | null
 }
 
@@ -61,7 +68,7 @@ export const useApp = create<State>(() => ({
   view: 'home', home: { tab: 'todos', folder: '', q: '', sort: 'modificado' }, doc: blankDoc(), trail: [], lib: null, icons: null, libError: null, ask: null, pick: null,
   pages: doc.pages, page: doc.pages[0].id, selection: [], past: [], future: [], saved: doc.pages, path: null,
   tool: 'select', shape: 'rounded', toolLock: false, style: BASE_STYLE, link: { route: 'ortho', headA: 'none', headB: 'arrow' },
-  cameras: {}, theme: 'perola', grid: true, snap: true, editing: null, dialog: null, drawer: 'formas', toast: null,
+  cameras: {}, theme: 'perola', grid: true, snap: true, editing: null, dialog: null, drawer: 'formas', layer: {}, fonts: false, fontTick: 0, toast: null,
 }))
 export const get = useApp.getState
 export const set = useApp.setState
@@ -69,6 +76,13 @@ export const set = useApp.setState
 export const HOME: Camera = { x: 0, y: 0, z: 1 }
 export const elementsOf = (s: State): El[] => s.pages.find((p) => p.id === s.page)?.elements ?? []
 export const elements = () => elementsOf(get())
+export const pageOf = (s: State): Page => s.pages.find((p) => p.id === s.page) ?? s.pages[0]
+export const layersOf = (s: State): Layer[] => pageOf(s).layers ?? []
+/** Camada em que se desenha: a escolhida ou, sem escolha, a mais alta que aceita desenho. */
+export const activeLayer = (s: State): string => {
+  const list = layersOf(s), id = s.layer[s.page]
+  return list.some((l) => l.id === id) ? id : (list.findLast(usable) ?? list[list.length - 1])?.id ?? ''
+}
 export const cameraOf = (s: State) => s.cameras[s.page] ?? HOME
 export const camera = () => cameraOf(get())
 export const setCamera = (c: Camera) => set((s) => ({ cameras: { ...s.cameras, [s.page]: c } }))
@@ -89,7 +103,7 @@ const LIMIT = 200
 let gesture: Snapshot | null = null
 let lastMerge: { key: string; at: number } | null = null
 
-const withElements = (s: State, list: El[]) => s.pages.map((p) => (p.id === s.page ? { ...p, elements: list } : p))
+const withElements = (s: State, list: El[]) => s.pages.map((p) => (p.id === s.page ? settle({ ...p, elements: list }, activeLayer(s)) : p))
 
 /** Altera a página atual e guarda um passo no histórico. `merge` junta ajustes repetidos num passo só. */
 export function change(fn: (list: El[]) => El[], extra: Partial<State> = {}, merge?: string) {
@@ -136,19 +150,22 @@ export function withGroups(ids: string[], list = elements()): string[] {
   return groups.size ? list.filter((e) => ids.includes(e.id) || (e.group && groups.has(e.group))).map((e) => e.id) : ids
 }
 export const select = (ids: string[]) => set({ selection: ids })
-export const selectAll = () => set({ selection: elements().filter((e) => !e.locked).map((e) => e.id), tool: 'select' })
+export const selectAll = () => set({ selection: elements().filter(isFree).map((e) => e.id), tool: 'select' })
 
 /** Tudo que acompanha um movimento: a seleção mais o conteúdo das áreas. */
 export function movers(ids: string[], list = elements()): Set<string> {
   const out = new Set(ids), scene = Scene.of(list)
   for (const f of list) {
     if (!out.has(f.id) || f.type !== 'shape' || f.kind !== 'boundary') continue
-    for (const e of list) if (!e.locked && e.id !== f.id && (e.type !== 'link' || !(e.a.id && e.b.id)) && contains(f, scene.bounds(e))) out.add(e.id)
+    for (const e of list) if (isFree(e) && e.id !== f.id && (e.type !== 'link' || !(e.a.id && e.b.id)) && contains(f, scene.bounds(e))) out.add(e.id)
   }
   return out
 }
 
 // ---- Edição ----------------------------------------------------------------
+
+/** Só os que podem ser mudados: fora os bloqueados, os ocultos e os de camadas bloqueadas. */
+const free = (ids: string[]) => { const list = elements(); return ids.filter((id) => { const e = list.find((x) => x.id === id); return !!e && isFree(e) }) }
 
 export const patch = (ids: string[], fn: (e: El) => El, merge?: string) => {
   const has = new Set(ids)
@@ -162,18 +179,18 @@ export function applyStyle(p: Partial<Style>) {
   if (!s.selection.length) return
   const key = Object.keys(p).join()
   const reflow = 'font' in p || 'fontSize' in p
-  patch(s.selection.filter((id) => !elements().find((e) => e.id === id)?.locked), (e) => {
+  patch(free(s.selection), (e) => {
     const next = { ...e, ...p } as El
     return reflow ? fit(next) : next
   }, 'style:' + key + s.selection.join())
 }
 export function applyLink(p: Partial<LinkStyle>) {
   set((s) => ({ link: { ...s.link, ...p } }))
-  patch(get().selection, (e) => (e.type === 'link' ? { ...e, ...p, ...('route' in p ? { via: [] } : {}) } : e))
+  patch(free(get().selection), (e) => (e.type === 'link' ? { ...e, ...p, ...('route' in p ? { via: [] } : {}) } : e))
 }
 
 export function remove(ids: string[]) {
-  const list = elements(), gone = new Set(ids.filter((id) => !list.find((e) => e.id === id)?.locked))
+  const list = elements(), gone = new Set(free(ids))
   if (!gone.size) return
   const scene = Scene.of(list)
   change((els) => els.filter((e) => !gone.has(e.id)).map((e) => {
@@ -183,8 +200,21 @@ export function remove(ids: string[]) {
   }), { selection: get().selection.filter((id) => !gone.has(id)), editing: null })
 }
 
-export function insert(list: El[], pick = true) {
-  if (!list.length) return
+/** Garante uma camada que aceite desenho. Falso, com aviso, se todas estiverem bloqueadas ou ocultas. */
+export function ensureLayer(): boolean {
+  const s = get(), list = layersOf(s), now = list.find((l) => l.id === activeLayer(s))
+  if (now && usable(now)) return true
+  const next = list.findLast(usable)
+  if (!next) { toast('Todas as camadas estão bloqueadas ou ocultas. Libere uma para desenhar.', true); return false }
+  set({ layer: { ...s.layer, [s.page]: next.id } })
+  toast(`Desenhando em ${next.name}: a camada de antes está ${now?.hidden ? 'oculta' : 'bloqueada'}.`)
+  return true
+}
+
+/** Põe elementos na página, na camada em uso. Cópias feitas aqui mesmo (`stay`) continuam na camada do original. */
+export function insert(list: El[], pick = true, stay = false) {
+  if (!list.length || (!stay && !ensureLayer())) return
+  if (!stay) list = list.map((e) => ({ ...e, layer: undefined, hidden: undefined }))
   // Áreas entram atrás de tudo, para não cobrir o que já existe.
   const back = list.filter((e) => e.type === 'shape' && e.kind === 'boundary'), front = list.filter((e) => !back.includes(e))
   change((els) => [...back, ...els, ...front], pick ? { selection: list.map((e) => e.id), tool: 'select' } : {})
@@ -197,7 +227,7 @@ export function picked(): El[] {
 }
 
 export function duplicate(dx = 24, dy = 24) {
-  insert(clone(picked(), dx, dy))
+  insert(clone(picked(), dx, dy), true, true)
 }
 
 export function group() {
@@ -260,7 +290,7 @@ export function distribute(axis: 'x' | 'y') {
 /** Reorganiza a seleção (ou a página toda) em camadas. */
 export function tidy(flow: Flow) {
   const list = elements(), ids = get().selection.length > 1 ? movers(get().selection) : new Set(list.map((e) => e.id))
-  const chosen = list.filter((e) => (ids.has(e.id) || (e.type === 'link' && e.a.id && e.b.id && ids.has(e.a.id) && ids.has(e.b.id))) && !e.locked)
+  const chosen = list.filter((e) => (ids.has(e.id) || (e.type === 'link' && e.a.id && e.b.id && ids.has(e.a.id) && ids.has(e.b.id))) && isFree(e))
   if (!chosen.some((e) => e.type === 'link' && e.a.id && e.b.id)) { toast('Ligue as formas com setas antes de organizar.', true); return }
   // Cada forma pertence à menor área que a contém.
   const areas = chosen.filter((e) => e.type === 'shape' && e.kind === 'boundary').sort((a, b) => a.w * a.h - b.w * b.h)
@@ -273,6 +303,61 @@ export function tidy(flow: Flow) {
   const loose = new Set(chosen.filter((e) => e.type !== 'link' && !linked.has(e.id) && !groups.has(e.id) && !taken.has(e.id)).map((e) => e.id))
   const out = new Map(arrange(chosen.filter((e) => !loose.has(e.id)), flow, groups).map((e) => [e.id, e]))
   change((els) => els.map((e) => out.get(e.id) ?? e))
+}
+
+// ---- Camadas ---------------------------------------------------------------
+
+function dropLost() {
+  const ok = new Set(elements().filter((e) => !e.off && !e.held).map((e) => e.id))
+  set((s) => ({ selection: s.selection.filter((id) => ok.has(id)) }))
+}
+/** Muda as camadas da página (e, se preciso, os elementos). O que ficou fora de alcance sai da seleção. */
+function changeLayers(fn: (layers: Layer[]) => Layer[], list?: (els: El[]) => El[], extra: Partial<State> = {}) {
+  const active = activeLayer(get())
+  changePages((pages) => pages.map((p) => (p.id === get().page ? settle({ ...p, layers: fn(p.layers ?? []), elements: list ? list(p.elements) : p.elements }, active) : p)), { editing: null, ...extra })
+  dropLost()
+}
+export const pickLayer = (id: string) => set((s) => ({ layer: { ...s.layer, [s.page]: id } }))
+export function addLayer() {
+  const s = get(), list = layersOf(s), used = new Set(list.map((l) => l.name)), at = list.findIndex((l) => l.id === activeLayer(s)) + 1
+  let n = list.length + 1
+  while (used.has(`Camada ${n}`)) n++
+  const l = newLayer(`Camada ${n}`)
+  changeLayers((all) => [...all.slice(0, at), l, ...all.slice(at)], undefined, { layer: { ...s.layer, [s.page]: l.id } })
+}
+export const renameLayer = (id: string, name: string) => { const n = name.trim().slice(0, 80); if (n && n !== layersOf(get()).find((l) => l.id === id)?.name) changeLayers((all) => all.map((l) => (l.id === id ? { ...l, name: n } : l))) }
+export const toggleLayer = (id: string, what: 'hidden' | 'locked') => changeLayers((all) => all.map((l) => (l.id === id ? { ...l, [what]: l[what] ? undefined : true } : l)))
+/** `to` é a posição final, contada do fundo para a frente. */
+export function moveLayer(id: string, to: number) {
+  const list = layersOf(get()), from = list.findIndex((l) => l.id === id), at = Math.max(0, Math.min(list.length - 1, to))
+  if (from >= 0 && from !== at) changeLayers((all) => { const l = all[from], rest = all.filter((x) => x !== l); return [...rest.slice(0, at), l, ...rest.slice(at)] })
+}
+export function removeLayer(id: string) {
+  const s = get(), l = layersOf(s).find((x) => x.id === id)
+  if (!l || layersOf(s).length < 2) return
+  const list = elements(), scene = Scene.of(list), rest = scene.extract(list.filter((e) => e.layer !== id)), n = list.length - rest.length
+  changeLayers((all) => all.filter((x) => x.id !== id), () => rest)
+  toast(n ? `${l.name} apagada com ${n} ${n === 1 ? 'elemento' : 'elementos'}. Ctrl+Z desfaz.` : `${l.name} apagada`)
+}
+/** Leva elementos para uma camada: ao topo dela ou logo atrás de `behind`. */
+export function moveToLayer(ids: string[], layer: string, behind?: string) {
+  const has = new Set(ids.filter((id) => id !== behind))
+  if (!has.size) return
+  change((list) => {
+    const mine = list.filter((e) => has.has(e.id)).map((e) => ({ ...e, layer })), rest = list.filter((e) => !has.has(e.id)), at = behind ? rest.findIndex((e) => e.id === behind) : -1
+    return at < 0 ? [...rest, ...mine] : [...rest.slice(0, at), ...mine, ...rest.slice(at)]
+  })
+  dropLost()
+}
+export function toggleElement(id: string, what: 'hidden' | 'locked') {
+  change((list) => list.map((e) => (e.id === id ? { ...e, [what]: e[what] ? undefined : true } : e)))
+  dropLost()
+}
+export function hideSelection() {
+  const ids = new Set(get().selection)
+  change((list) => list.map((e) => (ids.has(e.id) ? { ...e, hidden: true } : e)))
+  dropLost()
+  toast('Oculto. Para mostrar de novo, use o painel Camadas.')
 }
 
 // ---- Páginas ---------------------------------------------------------------
@@ -291,7 +376,7 @@ export function removePage(id: string) {
 export const renamePage = (id: string, name: string) => changePages((l) => l.map((p) => (p.id === id ? { ...p, name } : p)))
 export function duplicatePage(id: string) {
   const s = get(), i = s.pages.findIndex((p) => p.id === id), src = s.pages[i]
-  const p = newPage(src.name + ' (cópia)', clone(src.elements))
+  const p = newPage(src.name + ' (cópia)', clone(src.elements), src.layers)
   changePages((l) => [...l.slice(0, i + 1), p, ...l.slice(i + 1)], { page: p.id, selection: [] })
 }
 export function movePage(id: string, to: number) {
@@ -301,7 +386,8 @@ export const goToPage = (id: string) => set({ page: id, selection: [], editing: 
 
 export function loadPages(pages: Page[], doc: Current, path: string | null = null, dirty = false) {
   gesture = null; lastMerge = null
-  set({ pages, page: pages[0].id, saved: dirty ? [] : pages, doc, path, past: [], future: [], selection: [], editing: null, cameras: {}, tool: 'select', dialog: null, view: 'board' })
+  pages = pages.map((p) => settle(p))
+  set({ pages, page: pages[0].id, saved: dirty ? [] : pages, doc, path, past: [], future: [], selection: [], editing: null, cameras: {}, layer: {}, fonts: false, tool: 'select', dialog: null, view: 'board' })
 }
 
 // ---- Câmera ----------------------------------------------------------------
@@ -336,6 +422,7 @@ export function moveCamera(to: Camera) {
   glide = requestAnimationFrame(step)
 }
 export function fitView(list: El[] = elements(), max = 1.25, smooth = true) {
+  list = list.filter((e) => !e.off)
   if (!list.length) { setCamera(HOME); return }
   const scene = Scene.of(elements())
   const r = rectOf(list.flatMap((e) => corners(scene.map.has(e.id) ? scene.visual(e) : Scene.of(list).visual(e))))
@@ -349,6 +436,6 @@ export function fitView(list: El[] = elements(), max = 1.25, smooth = true) {
 export const viewCenter = () => toWorld({ x: viewport.w / 2, y: viewport.h / 2 })
 
 export function translateSelection(dx: number, dy: number) {
-  const ids = movers(get().selection.filter((id) => !elements().find((e) => e.id === id)?.locked))
+  const ids = movers(free(get().selection))
   if (ids.size) change((l) => l.map((e) => (ids.has(e.id) ? translate(e, dx, dy, ids) : e)), {}, 'setas')
 }

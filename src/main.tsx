@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { loadPrefs } from './actions'
 import { bridge } from './bridge'
 import { startup, watchChanges } from './boards'
-import { loadFonts } from './fonts'
+import { loadFonts, watchFonts } from './fonts'
 import { isDirty, useApp } from './state/store'
 import { App } from './ui/App'
 import './styles.css'
@@ -20,3 +20,4 @@ await loadFonts()
 createRoot(document.getElementById('app')!).render(<App />)
 await startup()
 watchChanges()
+watchFonts()

@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { Api, OpenedFile } from './api'
+import { fontKind, fontMeta } from '../src/core/fontfile'
+import type { AddedFont, Api, OpenedFile } from './api'
 import { createIconify } from './iconify'
 import { openLibrary, writeSafe } from './library'
 
@@ -11,6 +12,7 @@ const EXT = 'prancheta'
 const FILTER = [{ name: 'Desenho da Prancheta', extensions: [EXT] }]
 const FORMAT = 'web application/x-prancheta'
 const ID = /^[\w-]{6,64}$/
+const FONT_LIST: string[] = ['local-fonts']
 const WEB = join(__dirname, '../web')
 const data = (name: string) => join(app.getPath('userData'), name)
 const MAX_FILE = 300 * 1024 * 1024
@@ -53,6 +55,15 @@ async function lib(): Promise<Library> {
     if (typeof c.root === 'string' && isAbsolute(c.root)) root = c.root
   } catch { /* primeira vez: usa a pasta Documentos */ }
   return (library = openLibrary({ root, cacheFile: data('indice.json'), trash: (p) => shell.trashItem(p) }))
+}
+/** Só o nome do arquivo, sem pastas: é o que a interface pode pedir. */
+const FONT_FILE = /^(?![. ])[\p{L}\p{N} ._-]{1,100}\.(ttf|otf|woff2?)$/iu
+const MAX_FONT = 40 * 1024 * 1024
+const fontDir = () => join(root, '.fontes')
+function describe(file: string, bytes: Uint8Array): AddedFont {
+  const m = fontMeta(bytes), plain = file.replace(/\.[^.]+$/, '')
+  // WOFF guarda os nomes compactados: vale o nome do arquivo.
+  return m ? { file, ...m, ps: m.ps.replace(/["\\<>{};]/g, '') } : { file, ps: plain, family: plain.replace(/[-_]+/g, ' '), style: 'Regular', embeddable: true }
 }
 const iconify = createIconify((url, init) => net.fetch(String(url), init))
 
@@ -102,7 +113,9 @@ function createWindow() {
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (e) => e.preventDefault())
-  win.webContents.session.setPermissionRequestHandler((_w, _p, done) => done(false))
+  win.webContents.session.setPermissionRequestHandler((_w, p, done) => done(FONT_LIST.includes(p)))
+  // Única permissão concedida: listar as fontes instaladas, para usar nos boards.
+  win.webContents.session.setPermissionCheckHandler((_w, p) => FONT_LIST.includes(p))
   win.on('close', (e) => {
     if (win) void writeSafe(data('janela.json'), JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized() })).catch(() => {})
     if (closing || !dirty) return
@@ -164,6 +177,32 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
   async folderRename(from, to) { return (await lib()).folderRename(from, to) },
   async folderRemove(name) { return (await lib()).folderRemove(name) },
   async metaSave(meta) { return (await lib()).saveMeta(meta) },
+  async fonts() {
+    await lib()
+    const out: AddedFont[] = []
+    for (const f of await readdir(fontDir()).catch(() => [])) {
+      if (!FONT_FILE.test(f)) continue
+      try { out.push(describe(f, await readFile(join(fontDir(), f)))) } catch { /* arquivo preso ou apagado: fica fora da lista */ }
+    }
+    return out.sort((a, b) => a.family.localeCompare(b.family, 'pt-BR'))
+  },
+  async fontAdd(name, bytes) {
+    await lib()
+    const file = basename(name).replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/^[. ]+/, '').slice(-100)
+    if (!FONT_FILE.test(file) || !['sfnt', 'woff', 'woff2'].includes(fontKind(bytes) ?? '')) throw new Error('Este arquivo não é uma fonte TTF, OTF, WOFF ou WOFF2.')
+    if (bytes.byteLength > MAX_FONT) throw new Error('Esta fonte é grande demais. O limite é 40 MB.')
+    const font = describe(file, bytes), same = (await handlers.fonts()).find((f) => f.ps === font.ps)
+    if (same) return same
+    if (existsSync(join(fontDir(), file))) throw new Error(`Já existe outra fonte com o nome de arquivo ${file}.`)
+    await mkdir(fontDir(), { recursive: true })
+    await writeSafe(join(fontDir(), file), bytes)
+    return font
+  },
+  async fontRemove(file) {
+    await lib()
+    if (!FONT_FILE.test(file)) throw new Error('Fonte desconhecida.')
+    await shell.trashItem(join(fontDir(), file))
+  },
   async icons() { return (await lib()).icons() },
   async iconsSave(items) { return (await lib()).saveIcons(items) },
   iconSearch: (query, start) => iconify.search(query, start),
@@ -294,7 +333,8 @@ void app.whenReady().then(async () => {
   app.setAppUserModelId('io.github.hugoborges1.prancheta')
   await mkdir(app.getPath('userData'), { recursive: true })
   protocol.handle('app', (req) => {
-    const path = decodeURIComponent(new URL(req.url).pathname), thumb = path.startsWith('/miniaturas/') ? path.slice(12) : null
+    const path = decodeURIComponent(new URL(req.url).pathname), thumb = path.startsWith('/miniaturas/') ? path.slice(12) : null, font = path.startsWith('/fontes/') ? path.slice(8) : null
+    if (font !== null) return FONT_FILE.test(font) && existsSync(join(fontDir(), font)) ? net.fetch(pathToFileURL(join(fontDir(), font)).toString()) : new Response('', { status: 404 })
     if (thumb !== null && !THUMB.test(thumb)) return new Response('', { status: 404 })
     const file = thumb !== null ? join(thumbs(), thumb) : resolve(WEB, '.' + path)
     if (thumb === null && !file.startsWith(WEB + sep)) return new Response('', { status: 404 })

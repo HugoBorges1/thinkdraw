@@ -32,9 +32,9 @@ describe('conexões entre boards', () => {
 describe('portais e ícones', () => {
   it('são salvos e abertos sem perder nada', () => {
     const els = [makeBoard('board-1', 'Outro', { x: 0, y: 0 }), makeIcon(ICON, { x: 300, y: 0 }, { w: 24, h: 24 }, { text: 'Fila', credit: { set: 'MDI', author: 'P', license: 'Apache 2.0', url: 'https://x' } }), { ...makeShape('rect', 0, 0), goto: 'board-2' }]
-    const doc = parseDoc(serialize([newPage('A', els)], 'meu-board'))
+    const page = newPage('A', els), doc = parseDoc(serialize([page], 'meu-board'))
     expect(doc.id).toBe('meu-board')
-    expect(doc.pages[0].elements).toEqual(JSON.parse(JSON.stringify(els)))
+    expect(doc.pages[0].elements).toEqual(JSON.parse(JSON.stringify(page.elements)))
   })
   it('recusam conteúdo perigoso ou inválido', () => {
     expect(parseElement({ type: 'icon', src: 'https://x.test/a.svg' })).toBeNull()

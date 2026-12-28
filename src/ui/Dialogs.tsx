@@ -6,16 +6,20 @@ import { center } from '../core/geometry'
 import { translate } from '../core/model'
 import { toSvg, visualBounds } from '../core/svg'
 import type { Finish } from '../core/types'
-import { openBoard } from '../boards'
+import { hereFolder, newBoard, openBoard } from '../boards'
 import { exportDrawing, inlineImages, type ExportOptions } from '../files'
 import { elementsOf, fitView, get, insert, picked, set, useApp, viewCenter, type Ask, type Pick } from '../state/store'
-import { keyLabel, Thumb } from './parts'
+import { keyLabel, Templates, Thumb } from './parts'
 
 const close = () => set({ dialog: null, ask: null, pick: null })
 
 function Dialog({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => { ref.current!.showModal() }, [])
+  useEffect(() => {
+    ref.current!.showModal()
+    // O navegador focaria o botão de fechar; quem abre a janela quer escrever.
+    ref.current!.querySelector<HTMLElement>('input, textarea')?.focus()
+  }, [])
   return (
     <dialog ref={ref} className={className} aria-label={title} onCancel={(e) => { e.preventDefault(); close() }} onPointerDown={(e) => { if (e.target === ref.current) close() }} onKeyDown={(e) => e.stopPropagation()}>
       <div className="dialog-body">{children}</div>
@@ -28,6 +32,8 @@ export function Dialogs() {
   const d = useApp((s) => s.dialog), ask = useApp((s) => s.ask), pick = useApp((s) => s.pick)
   if (ask) return <AskText key={ask.title + ask.value} ask={ask} />
   if (pick) return <PickBoard pick={pick} />
+  if (d === 'novo') return <NewBoard />
+  if (d === 'modelo') return <FromTemplate />
   if (d === 'comandos') return <Palette />
   if (d === 'texto') return <FromText />
   if (d === 'exportar') return <Export />
@@ -47,7 +53,7 @@ function Palette() {
     if (!words.length) return [...boards, ...cmds]
     const s = get()
     if (s.view === 'home') return [...boards, ...cmds]
-    const texts = s.pages.flatMap((p) => p.elements.filter((e) => 'text' in e && e.text && ok(e.text)).slice(0, 30).map((e) => ({
+    const texts = s.pages.flatMap((p) => p.elements.filter((e) => !e.off && 'text' in e && e.text && ok(e.text)).slice(0, 30).map((e) => ({
       id: e.id, nome: 'text' in e ? e.text.replace(/\s+/g, ' ').slice(0, 80) : '', info: `Texto em ${p.name}`, keys: undefined as string | undefined,
       run: () => { set({ page: p.id, selection: [e.id], tool: 'select' }); fitView([e], 1.2) },
     })))
@@ -192,6 +198,38 @@ function PickBoard({ pick }: { pick: Pick }) {
           {!list.length && <p className="hint">{all?.length ? 'Nenhum board com esse nome.' : 'Você ainda não tem outro board. Crie um em Meus boards.'}</p>}
         </div>
       </div>
+    </Dialog>
+  )
+}
+
+function NewBoard() {
+  const [name, setName] = useState(''), folder = hereFolder()
+  const go = (list: Parameters<typeof newBoard>[1] = []) => { close(); void newBoard(folder, list, name) }
+  return (
+    <Dialog title="Novo board" className="new-board">
+      <Head title="Novo board" />
+      <form onSubmit={(e) => { e.preventDefault(); go() }}>
+        <label className="field"><span>{folder ? `Nome (em ${folder})` : 'Nome'}</span><input autoFocus className="text-field" placeholder="Sem título" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <Templates onBlank={() => go()} onPick={(t) => go(t.make())} />
+        <p className="hint">Enter cria em branco.</p>
+        <button type="submit" hidden />
+      </form>
+    </Dialog>
+  )
+}
+
+function FromTemplate() {
+  return (
+    <Dialog title="Inserir modelo" className="new-board">
+      <Head title="Inserir modelo" />
+      <form onSubmit={(e) => e.preventDefault()}>
+        <Templates onPick={(t) => {
+          const list = t.make(), empty = !elementsOf(get()).length, c = center(visualBounds(list)), v = viewCenter(), ids = new Set(list.map((e) => e.id))
+          close()
+          insert(list.map((e) => translate(e, Math.round(v.x - c.x), Math.round(v.y - c.y), ids)), !empty)
+          if (empty) fitView()
+        }} />
+      </form>
     </Dialog>
   )
 }

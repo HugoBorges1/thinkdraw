@@ -40,6 +40,9 @@ export interface LibItem {
   credit?: Credit
 }
 
+/** Fonte que o usuário trouxe para a Prancheta. Fica junto dos boards, na pasta `.fontes`. */
+export interface AddedFont { file: string; ps: string; family: string; style: string; embeddable: boolean }
+
 export interface IconHit { id: string; name: string; credit: Credit; palette: boolean }
 export interface IconPage { hits: IconHit[]; total: number; next: number | null }
 
@@ -76,6 +79,10 @@ export interface Api {
   thumbs(): Promise<Record<string, number>>
   chooseRoot(): Promise<LibraryState | null>
   openRoot(): Promise<void>
+
+  fonts(): Promise<AddedFont[]>
+  fontAdd(name: string, data: Uint8Array): Promise<AddedFont>
+  fontRemove(file: string): Promise<void>
 
   icons(): Promise<LibItem[]>
   iconsSave(items: LibItem[]): Promise<void>

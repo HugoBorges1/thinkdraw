@@ -75,7 +75,7 @@ const withSuffix = (name: string, suffix: string) => cut(name, MAX_NAME - suffix
 function parseBoard(text: unknown): Raw | null {
   let v: unknown
   try { v = JSON.parse(String(text)) } catch { return null }
-  if (!isObj(v) || v.app !== 'prancheta' || !Array.isArray(v.pages) || (isNum(v.version) && v.version > 2)) return null
+  if (!isObj(v) || v.app !== 'prancheta' || !Array.isArray(v.pages) || (isNum(v.version) && v.version > 3)) return null
   return v as Raw
 }
 const withId = ({ app, version, id: _, ...rest }: Raw, id: string) => JSON.stringify({ app, version, id, ...rest }, null, 1)

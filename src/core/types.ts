@@ -8,7 +8,8 @@ export type Color = string
 export type Finish = 'rascunho' | 'caneta' | 'tecnico'
 export type FillStyle = 'solid' | 'hachure' | 'cross' | 'dots'
 export type Dash = 'solid' | 'dashed' | 'dotted'
-export type FontName = 'mao' | 'titulo' | 'texto' | 'codigo'
+/** Uma das fontes do app (`mao`, `titulo`, `texto`, `codigo`) ou `f:` seguido do nome PostScript de qualquer outra. */
+export type FontName = string
 export type Align = 'left' | 'center' | 'right'
 export type Route = 'straight' | 'curve' | 'ortho'
 export type Head = 'none' | 'arrow' | 'triangle' | 'dot' | 'diamond' | 'one' | 'many'
@@ -45,6 +46,12 @@ export interface Base extends Style {
   locked?: boolean
   /** Id do board aberto por este elemento. */
   goto?: string
+  layer?: string
+  /** Oculto pelo usuário. */
+  hidden?: boolean
+  /** Calculados por `settle`: não aparece / a camada está bloqueada. */
+  off?: boolean
+  held?: boolean
 }
 
 export interface ShapeEl extends Base { type: 'shape'; kind: ShapeKind; text: string }
@@ -73,5 +80,7 @@ export interface LinkEl extends Base {
 export type El = ShapeEl | TextEl | DrawEl | ImageEl | IconEl | BoardEl | LinkEl
 export type BoxEl = Exclude<El, LinkEl>
 
-export interface Page { id: string; name: string; elements: El[] }
-export interface Doc { app: 'prancheta'; version: 2; id?: string; pages: Page[] }
+/** Da mais funda para a mais alta. */
+export interface Layer { id: string; name: string; hidden?: boolean; locked?: boolean }
+export interface Page { id: string; name: string; elements: El[]; layers?: Layer[] }
+export interface Doc { app: 'prancheta'; version: 3; id?: string; pages: Page[] }

@@ -201,7 +201,8 @@ function linkPrims(e: LinkEl, g: LinkGeo): Prim[] {
   return out
 }
 
-const cache = new WeakMap<El, { dep: unknown; prims: Prim[] }>()
+let cache = new WeakMap<El, { dep: unknown; prims: Prim[] }>()
+export const forgetDisplay = () => { cache = new WeakMap() }
 
 /** Instruções de um elemento. Formas usam coordenadas locais; conectores, as do quadro. */
 export function primsOf(e: El, scene: Scene): Prim[] {

@@ -1,7 +1,7 @@
 {
   "name": "prancheta",
   "productName": "Prancheta",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Boards para rascunhos, fluxogramas e arquiteturas de software, conectados entre si. Roda localmente no Windows.",
   "author": "Hugo Borges",
   "license": "MIT",

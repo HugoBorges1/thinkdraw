@@ -1,13 +1,16 @@
-import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, ArrowUpRight, Ban, Link2, Pipette, Unlink } from 'lucide-react'
+import { AlignCenter, AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalDistributeCenter, AlignLeft, AlignRight, AlignStartHorizontal, AlignStartVertical, AlignVerticalDistributeCenter, ArrowUpRight, Ban, ChevronRight, Link2, Pipette, Unlink } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import { act } from '../actions'
 import { targetOf } from '../boards'
 import { primsOf } from '../core/display'
 import { makeShape } from '../core/model'
-import { FONTS, paint, PENS, TONES, type Theme } from '../core/palette'
+import { fontInfo, FONTS, paint, PENS, TONES, type Theme } from '../core/palette'
 import { Scene } from '../core/scene'
-import type { Color, Dash, El, FillStyle, Finish, FontName, Head, Route, Style } from '../core/types'
-import { applyLink, applyStyle, elementsOf, useApp } from '../state/store'
+import type { Color, Dash, El, FillStyle, Finish, Head, Route, Style } from '../core/types'
+import { isMissing } from '../fonts'
+import { applyLink, applyStyle, elementsOf, set, useApp } from '../state/store'
+import { FontPanel } from './FontPanel'
+import type { MenuState } from './parts'
 
 const FINISH: [Finish, string][] = [['rascunho', 'Rascunho'], ['caneta', 'Caneta'], ['tecnico', 'Técnico']]
 
@@ -113,10 +116,12 @@ function Target({ el }: { el: El }) {
 
 const SIZES: [number, string][] = [[14, 'P'], [18, 'M'], [26, 'G'], [40, 'GG']]
 
-export function Inspector() {
+export function Inspector({ openMenu }: { openMenu: (m: MenuState) => void }) {
   const theme = useApp((s) => s.theme), tool = useApp((s) => s.tool), selection = useApp((s) => s.selection)
   const list = useApp(elementsOf), style = useApp((s) => s.style), link = useApp((s) => s.link)
   const picks = useMemo(() => { const ids = new Set(selection); return list.filter((e) => ids.has(e.id)) }, [list, selection])
+  const fonts = useApp((s) => s.fonts)
+  useApp((s) => s.fontTick)
   const making = ['shape', 'text', 'link', 'line', 'draw'].includes(tool)
   if (!picks.length && !making) return null
 
@@ -125,6 +130,7 @@ export function Inspector() {
     if (!picks.length) return style[k]
     return picks.every((e) => e[k] === picks[0][k]) ? picks[0][k] : null
   }
+  const font = val('font'), other = !!font && !Object.hasOwn(FONTS, font)
   const links = picks.filter((e) => e.type === 'link')
   const lval = <K extends 'route' | 'headA' | 'headB'>(k: K) => (links.length ? (links.every((e) => e[k] === links[0][k]) ? links[0][k] : null) : link[k])
   const types = picks.length ? new Set(picks.map((e) => e.type)) : new Set([tool === 'line' ? 'link' : tool])
@@ -134,6 +140,8 @@ export function Inspector() {
   const onlyImage = picks.length > 0 && [...types].every((t) => t === 'image' || t === 'board' || t === 'icon')
 
   return (
+    <>
+    {fonts && has('shape', 'text', 'link', 'icon') && <FontPanel value={font} openMenu={openMenu} />}
     <aside className="panel inspector" aria-label="Aparência">
       {!onlyImage && has('shape', 'link', 'draw') && (
         <>
@@ -167,8 +175,10 @@ export function Inspector() {
       {has('shape', 'text', 'link', 'icon') && (
         <Section title="Texto">
           <div className="choice fonts" role="group" aria-label="Fonte">
-            {(Object.keys(FONTS) as FontName[]).map((f) => <button key={f} type="button" aria-pressed={val('font') === f} style={{ fontFamily: FONTS[f].css }} onClick={() => applyStyle({ font: f })}>{FONTS[f].nome}</button>)}
+            {Object.keys(FONTS).map((f) => <button key={f} type="button" aria-pressed={val('font') === f} style={{ fontFamily: FONTS[f].css }} onClick={() => applyStyle({ font: f })}>{FONTS[f].nome}</button>)}
           </div>
+          <button type="button" className="soft font-more" aria-expanded={fonts} onClick={() => set({ fonts: !fonts })}><span style={other ? { fontFamily: fontInfo(font!).css } : undefined}>{other ? fontInfo(font!).nome : 'Todas as fontes'}</span><ChevronRight size={14} /></button>
+          {other && isMissing(font!) && <p className="hint">Esta fonte não está neste computador. Enquanto isso, o texto usa Barlow.</p>}
           <div className="row">
             <div className="choice" role="group" aria-label="Tamanho">
               {SIZES.map(([n, nome]) => <button key={n} type="button" title={`${n} px`} aria-pressed={size === n} onClick={() => applyStyle({ fontSize: n })}>{nome}</button>)}
@@ -194,5 +204,6 @@ export function Inspector() {
         <div className="row"><input type="range" min={10} max={100} step={5} aria-label="Opacidade" value={Math.round((val('opacity') ?? 1) * 100)} onChange={(e) => applyStyle({ opacity: +e.target.value / 100 })} /><output>{val('opacity') === null ? '' : `${Math.round(val('opacity')! * 100)}%`}</output></div>
       </Section>
     </aside>
+    </>
   )
 }

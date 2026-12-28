@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { TABLE_PAD } from '../core/display'
 import { fit } from '../core/model'
-import { FONTS, paint } from '../core/palette'
+import { fontInfo, paint } from '../core/palette'
 import { isBox, labelBelow, LABEL_WIDTH, Scene } from '../core/scene'
 import { shapeGeo } from '../core/shapes'
 import { layoutText } from '../core/text'
@@ -41,7 +41,7 @@ function Field({ el }: { el: Editable }) {
   const write = (text: string) => change((l) => l.map((e) => (e.id === el.id ? fit({ ...e, text } as El) : e)))
 
   const bold = el.type === 'shape' && el.kind === 'boundary'
-  const font = FONTS[el.font], line = el.fontSize * font.line
+  const font = fontInfo(el.font), line = el.fontSize * font.line
   let x: number, y: number, w: number, h: number, align = el.align as string, angle = 0, ox = 0, oy = 0
   if (!isBox(el)) {
     const g = Scene.of(elementsOf(get())).link(el), l = layoutText(el.text || ' ', el.font, el.fontSize, LABEL_WIDTH)

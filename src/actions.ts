@@ -1,11 +1,12 @@
-import { adopt, askRename, followSelection, goHome, hasTarget, newBoard, openFile, pickLink, pickPortal, save, saveOutside, unlink } from './boards'
+import { adopt, askRename, followSelection, goHome, hasTarget, openFile, pickLink, pickPortal, save, saveOutside, unlink } from './boards'
 import { copy, copyPng, cut, paste } from './files'
 import { copyCredits, credits, saveSelection } from './icons'
 import type { ShapeKind, Style } from './core/types'
+import { isFree } from './core/layers'
 import { SHAPES } from './core/shapes'
 import {
   align, applyStyle, cameraOf, distribute, duplicate, elements, fitView, get, group, order, redo, remove, selectAll, selected, set, tidy, toast, toggleLock,
-  translateSelection, undo, ungroup, useApp, zoomAt, type Tool,
+  translateSelection, undo, ungroup, useApp, zoomAt, type Tool, addLayer, hideSelection,
 } from './state/store'
 
 export interface Action { id: string; nome: string; grupo: string; keys?: string[]; run: () => void; when?: () => boolean; hidden?: boolean; /** Também funciona na tela inicial. */ home?: boolean }
@@ -42,7 +43,7 @@ const shapeKeys: Partial<Record<ShapeKind, string>> = { rect: 'R', rounded: 'U',
 
 export const ACTIONS: Action[] = [
   { id: 'inicio', nome: 'Meus boards', grupo: 'Boards', keys: ['Ctrl+H'], run: () => void goHome() },
-  { id: 'novo', nome: 'Novo board', grupo: 'Boards', keys: ['Ctrl+N'], run: () => { const s = get(); void newBoard(s.view === 'home' ? (s.home.tab === 'colecao' ? s.home.folder : '') : s.doc.folder) }, home: true },
+  { id: 'novo', nome: 'Novo board…', grupo: 'Boards', keys: ['Ctrl+N'], run: () => set({ dialog: 'novo' }), home: true },
   { id: 'renomear', nome: 'Renomear board…', grupo: 'Boards', run: () => askRename(get().doc.id, get().doc.name), when: () => get().doc.library },
   { id: 'mapa', nome: 'Mapa de conexões', grupo: 'Boards', run: () => void goHome().then(() => { if (get().view === 'home') set((s) => ({ home: { ...s.home, tab: 'mapa' } })) }), home: true },
   { id: 'portal', nome: 'Colocar portal para outro board…', grupo: 'Boards', keys: ['Shift+B'], run: pickPortal },
@@ -66,6 +67,7 @@ export const ACTIONS: Action[] = [
 
   { id: 'diagrama', nome: 'Diagrama por texto…', grupo: 'Inserir', keys: ['Ctrl+M'], run: () => set({ dialog: 'texto' }) },
 
+  { id: 'modelo', nome: 'Inserir modelo…', grupo: 'Inserir', run: () => set({ dialog: 'modelo' }) },
   { id: 'icones', nome: 'Meus ícones', grupo: 'Inserir', keys: ['I'], run: () => set((s) => ({ drawer: s.drawer === 'icones' ? null : 'icones' })) },
   { id: 'guardar-selecao', nome: 'Guardar seleção na biblioteca…', grupo: 'Inserir', run: saveSelection, when: some },
   { id: 'creditos', nome: 'Copiar créditos dos ícones', grupo: 'Inserir', run: () => void copyCredits(), when: () => credits().length > 0 },
@@ -81,10 +83,13 @@ export const ACTIONS: Action[] = [
   { id: 'colar-estilo', nome: 'Colar estilo', grupo: 'Editar', keys: ['Ctrl+Alt+V'], run: () => copiedStyle && applyStyle(copiedStyle), when: () => some() && !!copiedStyle },
   { id: 'tudo', nome: 'Selecionar tudo', grupo: 'Editar', keys: ['Ctrl+A'], run: selectAll },
   { id: 'apagar', nome: 'Apagar', grupo: 'Editar', keys: ['Delete', 'Backspace'], run: () => remove(get().selection), when: some },
-  { id: 'editar-texto', nome: 'Editar texto', grupo: 'Editar', keys: ['Enter', 'F2'], run: () => { const [e] = selected(); if (e && 'text' in e && e.type !== 'board' && !e.locked) set({ editing: e.id }) }, when: () => get().selection.length === 1 },
+  { id: 'editar-texto', nome: 'Editar texto', grupo: 'Editar', keys: ['Enter', 'F2'], run: () => { const [e] = selected(); if (e && 'text' in e && e.type !== 'board' && isFree(e)) set({ editing: e.id }) }, when: () => get().selection.length === 1 },
 
   { id: 'agrupar', nome: 'Agrupar', grupo: 'Organizar', keys: ['Ctrl+G'], run: group, when: many },
   { id: 'desagrupar', nome: 'Desagrupar', grupo: 'Organizar', keys: ['Ctrl+Shift+G'], run: ungroup, when: () => selected().some((e) => e.group) },
+  { id: 'camadas', nome: 'Camadas', grupo: 'Organizar', keys: ['C'], run: () => set((s) => ({ drawer: s.drawer === 'camadas' ? null : 'camadas' })) },
+  { id: 'camada-nova', nome: 'Nova camada', grupo: 'Organizar', keys: ['Ctrl+Shift+N'], run: () => { addLayer(); set({ drawer: 'camadas' }) } },
+  { id: 'ocultar', nome: 'Ocultar seleção', grupo: 'Organizar', run: hideSelection, when: some },
   { id: 'bloquear', nome: 'Bloquear ou desbloquear', grupo: 'Organizar', keys: ['Ctrl+L'], run: toggleLock, when: some },
   { id: 'frente', nome: 'Trazer para a frente', grupo: 'Organizar', keys: ['Ctrl+Shift+]', 'Ctrl+Shift+}'], run: () => order('front'), when: some },
   { id: 'avancar', nome: 'Avançar uma camada', grupo: 'Organizar', keys: ['Ctrl+]'], run: () => order('up'), when: some },

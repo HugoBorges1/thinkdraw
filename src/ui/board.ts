@@ -3,13 +3,14 @@ import { clone, fit, makeLink, makeShape, makeText, newSeed, translate, uid } fr
 import { drawScene, setImageListener } from '../core/paint'
 import { FONTS, PAPER } from '../core/palette'
 import { anchorPoint, boxBounds, isBox, labelBelow, outlineOf, Scene, sidePoint } from '../core/scene'
+import { isFree } from '../core/layers'
 import type { Dir } from '../core/router'
 import { VEC } from '../core/router'
 import { boardCard } from '../core/display'
 import { openBoard, targetOf } from '../boards'
 import type { BoxEl, DrawEl, El, End, LinkEl, Pt, Rect, ShapeEl, TextEl } from '../core/types'
 import {
-  beginGesture, camera, cameraOf, cancelGesture, change, elements, elementsOf, endGesture, get, insert, movers, remove, selected, set, setCamera,
+  beginGesture, camera, cameraOf, cancelGesture, change, elements, elementsOf, endGesture, ensureLayer, get, insert, movers, remove, selected, set, setCamera,
   toWorld, useApp, viewport, withGroups, zoomAt,
 } from '../state/store'
 
@@ -193,7 +194,7 @@ export class Board {
       ctx.beginPath(); ctx.moveTo(p.x - 3.2, p.y + 3.2); ctx.lineTo(p.x + 3.2, p.y - 3.2); ctx.moveTo(p.x - 1.4, p.y - 3.4); ctx.lineTo(p.x + 3.4, p.y - 3.4); ctx.lineTo(p.x + 3.4, p.y + 1.4); ctx.stroke()
       if (near) {
         const name = boardCard(b.board)?.name ?? 'Board não encontrado'
-        ctx.font = `12px ${FONTS.titulo.css}`
+        ctx.font = `500 13px ${FONTS.texto.css}`
         const w = ctx.measureText(name).width + 20
         ctx.fillStyle = accent
         ctx.beginPath(); ctx.roundRect(p.x - w / 2, p.y - 42, w, 24, 7); ctx.fill()
@@ -254,7 +255,7 @@ export class Board {
     if (camera().z < 0.25 || get().editing) return []
     const list = elements(), scene = Scene.of(list), out: { p: Pt; board: string }[] = []
     for (const e of list) {
-      const board = targetOf(e)
+      const board = e.off ? undefined : targetOf(e)
       if (!board) continue
       if (e.type === 'link') { const m = scene.link(e).mid; out.push({ board, p: { x: m.x, y: m.y - 22 / camera().z } }) } else { const r = boxBounds(e); out.push({ board, p: { x: r.x + r.w - Math.min(20 / camera().z, r.w / 4), y: r.y } }) }
     }
@@ -292,7 +293,7 @@ export class Board {
     let bx = tol, by = tol, dx: number | null = null, dy: number | null = null
     const others: Rect[] = []
     for (const o of elements()) {
-      if (o.type === 'link' || o.type === 'draw' || skip.has(o.id)) continue
+      if (o.off || o.type === 'link' || o.type === 'draw' || skip.has(o.id)) continue
       const b = boxBounds(o)
       if (intersects(b, view)) others.push(b)
     }
@@ -343,6 +344,8 @@ export class Board {
     }
     if (e.button !== 0) return
     const list = elements(), scene = Scene.of(list)
+    // Antes de criar algo, a camada em uso precisa aceitar.
+    if (['draw', 'shape', 'link', 'line'].includes(s.tool) && !ensureLayer()) return
 
     if (s.tool === 'draw') {
       const id = uid(), pts: [number, number, number][] = [[p.x, p.y, e.pressure || 0.5]]
@@ -358,7 +361,7 @@ export class Board {
       return
     }
     if (s.tool === 'text') {
-      const hit = scene.at(p, 4 / z, (x) => !x.locked && (x.type === 'text' || x.type === 'shape') && !(x.type === 'shape' && x.kind === 'boundary'))
+      const hit = scene.at(p, 4 / z, (x) => isFree(x) && (x.type === 'text' || x.type === 'shape') && !(x.type === 'shape' && x.kind === 'boundary'))
       if (hit) set({ tool: 'select', selection: [hit.id], editing: hit.id })
       else this.newText(p)
       e.preventDefault()
@@ -396,7 +399,7 @@ export class Board {
         return
       }
       const q = this.dots().find((x) => near(x.p, 12))
-      if (q) {
+      if (q && ensureLayer()) {
         beginGesture()
         const v = SIDES.find((x) => x.dir === q.dir)!, l = this.newLink({ ...sidePoint(q.el, q.dir), id: q.el.id, u: v.u, v: v.v }, p)
         change((els) => [...els, l], { selection: [l.id] })
@@ -413,7 +416,7 @@ export class Board {
         if (m && !(g.label && !m.real && inRect(p, g.label))) { beginGesture(); this.start(e, { k: 'via', id: one.id, index: m.index, insert: !m.real, from: p, moved: false }); return }
       }
     }
-    const hit = scene.at(p, 6 / z, (x) => !x.locked)
+    const hit = scene.at(p, 6 / z, isFree)
     if (!hit) {
       const box = picks.length > 1 ? union(picks.map((x) => scene.bounds(x))) : null
       if (!(box && inRect(p, box) && !e.shiftKey)) {
@@ -467,7 +470,7 @@ export class Board {
         const r = rectOf([m.from, p]), list = elements(), scene = Scene.of(list)
         // Áreas só entram quando cercadas por inteiro; o resto basta encostar.
         const ids = list.filter((x) => {
-          if (x.locked) return false
+          if (!isFree(x)) return false
           const b = scene.bounds(x)
           if (contains(r, b)) return true
           if (x.type === 'shape' && x.kind === 'boundary') return false
@@ -549,7 +552,7 @@ export class Board {
       }
       case 'erase': {
         const scene = Scene.of(elements())
-        for (const x of elements()) if (!x.locked && !m.ids.has(x.id) && scene.hit(x, p, 6 / z) === 2) withGroups([x.id]).forEach((id) => m.ids.add(id))
+        for (const x of elements()) if (isFree(x) && !m.ids.has(x.id) && scene.hit(x, p, 6 / z) === 2) withGroups([x.id]).forEach((id) => m.ids.add(id))
         break
       }
     }
@@ -660,7 +663,7 @@ export class Board {
 
   private double = (e: MouseEvent) => {
     if (get().tool !== 'select') return
-    const p = toWorld(this.local(e)), hit = Scene.of(elements()).at(p, 6 / camera().z, (x) => !x.locked)
+    const p = toWorld(this.local(e)), hit = Scene.of(elements()).at(p, 6 / camera().z, isFree)
     if (!hit) { this.newText(p); return }
     if (hit.type === 'board') { void openBoard(hit.board); return }
     if (hit.type === 'draw' || hit.type === 'image') { set({ selection: [hit.id] }); return }
@@ -670,7 +673,7 @@ export class Board {
 
   private context(e: MouseEvent) {
     this.cancel()
-    const p = toWorld(this.local(e)), hit = Scene.of(elements()).at(p, 6 / camera().z)
+    const p = toWorld(this.local(e)), hit = Scene.of(elements()).at(p, 6 / camera().z, (x) => !x.held)
     if (hit && !get().selection.includes(hit.id)) set({ selection: withGroups([hit.id]) })
     if (!hit) set({ selection: [] })
     set({ tool: 'select', editing: null })
@@ -704,7 +707,7 @@ export class Board {
       else if (h) c = CURSORS[h.h]
       else if (this.dots().some((d) => near(d.p, 12))) c = 'pointer'
       else if (picks.length === 1 && picks[0].type === 'link' && this.vias(picks[0]).some((v) => near(v.p, 9))) c = 'pointer'
-      else if (Scene.of(elements()).at(p, 6 / z, (x) => !x.locked)) c = 'move'
+      else if (Scene.of(elements()).at(p, 6 / z, isFree)) c = 'move'
     } else if (!m) return
     this.top.style.cursor = c
   }
@@ -722,6 +725,7 @@ export class Board {
   }
 
   private newText(p: Pt) {
+    if (!ensureLayer()) return
     const s = get().style
     const t: TextEl = makeText(p.x, p.y - s.fontSize * 0.7, '', { ...s, fill: 'none', align: 'left' })
     beginGesture()

@@ -1,4 +1,4 @@
-import { Blocks, ChevronDown, ChevronLeft, Eraser, Grid3x3, Hand, Magnet, Maximize, Minus, Moon, MousePointer2, MoveUpRight, Pencil, Plus, Redo2, Search, Share, Shapes, Slash, Sun, Type, Undo2, Waypoints, Workflow } from 'lucide-react'
+import { Blocks, ChevronDown, ChevronLeft, Eraser, Grid3x3, Hand, Layers as LayersIcon, Magnet, Maximize, Minus, Moon, MousePointer2, MoveUpRight, Pencil, Plus, Redo2, Search, Share, Shapes, Slash, Sun, Type, Undo2, Waypoints, Workflow } from 'lucide-react'
 import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { BoardInfo } from '../../electron/api'
 import { act, handleKey, setTheme } from '../actions'
@@ -8,14 +8,15 @@ import { SHAPES } from '../core/shapes'
 import type { ShapeKind } from '../core/types'
 import { dropFiles } from '../files'
 import { importWeb, place } from '../icons'
-import { addPage, cameraOf, duplicatePage, elementsOf, fitView, get, goToPage, insert, isDirty, movePage, removePage, renamePage, select, set, toWorld, useApp, viewport, type Tool } from '../state/store'
+import { addPage, cameraOf, duplicatePage, elementsOf, get, goToPage, isDirty, layersOf, moveToLayer, movePage, removePage, renamePage, select, set, toWorld, useApp, viewport, type Tool } from '../state/store'
 import { Board, typing } from './board'
 import { Dialogs } from './Dialogs'
 import { Editor } from './Editor'
 import { Home } from './Home'
 import { ICON_DRAG, IconPanel, WEB_DRAG } from './IconPanel'
 import { Inspector } from './Inspector'
-import { IconButton, Menu, ShapeIcon, Templates, Thumb, type MenuState } from './parts'
+import { Layers } from './Layers'
+import { IconButton, Menu, ShapeIcon, Thumb, type MenuState } from './parts'
 
 const DRAG = 'application/x-prancheta-forma'
 
@@ -69,13 +70,16 @@ function Workspace({ openMenu }: { openMenu: (m: MenuState) => void }) {
   useLayoutEffect(() => {
     const b = (board.current = new Board(root.current!, base.current!, top.current!))
     b.onMenu = ({ x, y }) => openMenu({
-      x, y, items: get().selection.length
-        ? ['editar-texto', 'seguir', 'ligar', 'desligar', null, 'recortar', 'copiar', 'colar', 'duplicar', 'copiar-png', 'guardar-selecao', null, 'copiar-estilo', 'colar-estilo', null, 'frente', 'avancar', 'recuar', 'fundo', null, 'agrupar', 'desagrupar', 'bloquear', null, 'apagar']
-        : ['colar', 'tudo', null, 'portal', 'organizar-lr', 'organizar-tb', null, 'ver-tudo', 'malha', 'encaixe', 'tema', null, 'copiar-png', 'creditos', 'exportar'],
+      x, y,
+      extra: get().selection.length && layersOf(get()).length > 1 ? layersOf(get()).toReversed().filter((l) => !l.hidden && !l.locked && elementsOf(get()).some((e) => e.layer !== l.id && get().selection.includes(e.id))).map((l) => ({ nome: `Mover para ${l.name}`, run: () => moveToLayer(get().selection, l.id) })) : [],
+      items: get().selection.length
+        ? ['editar-texto', 'seguir', 'ligar', 'desligar', null, 'recortar', 'copiar', 'colar', 'duplicar', 'copiar-png', 'guardar-selecao', null, 'copiar-estilo', 'colar-estilo', null, 'frente', 'avancar', 'recuar', 'fundo', null, 'agrupar', 'desagrupar', 'bloquear', 'ocultar', null, 'apagar']
+        : ['colar', 'tudo', null, 'modelo', 'portal', 'organizar-lr', 'organizar-tb', null, 'ver-tudo', 'malha', 'encaixe', 'tema', null, 'copiar-png', 'creditos', 'exportar'],
     })
     const key = (e: KeyboardEvent) => {
       const s = get()
-      if (typing(e) || s.dialog || s.ask || s.pick || e.defaultPrevented) return
+      // Salvar funciona até com o cursor num campo de busca.
+      if ((typing(e) && !(e.ctrlKey && e.key.toLowerCase() === 's')) || s.dialog || s.ask || s.pick || e.defaultPrevented) return
       if (e.key === 'Escape') {
         if (b.abort()) return
         if (s.tool !== 'select') set({ tool: 'select' })
@@ -106,9 +110,8 @@ function Workspace({ openMenu }: { openMenu: (m: MenuState) => void }) {
         <div className="stage" ref={root} onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }} onDrop={drop}>
           <canvas ref={base} /><canvas ref={top} aria-label="Quadro de desenho" />
           <Editor />
-          <Welcome />
           <Library openMenu={openMenu} />
-          <Inspector />
+          <Inspector openMenu={openMenu} />
         </div>
       </main>
       <Footer openMenu={openMenu} />
@@ -148,7 +151,7 @@ function Trail({ openMenu }: { openMenu: (m: MenuState) => void }) {
   const open = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect()
     openMenu({
-      x: r.left, y: r.bottom + 4, items: [doc.library ? 'renomear' : 'guardar', null, 'novo', 'abrir', 'salvar', 'salvar-como', null, 'portal', 'mapa', null, 'diagrama', 'organizar-lr', 'organizar-tb', null, 'exportar', 'copiar-png', 'creditos', null, 'atalhos'],
+      x: r.left, y: r.bottom + 4, items: [doc.library ? 'renomear' : 'guardar', null, 'novo', 'abrir', 'salvar', 'salvar-como', null, 'portal', 'mapa', null, 'modelo', 'diagrama', 'organizar-lr', 'organizar-tb', null, 'exportar', 'copiar-png', 'creditos', null, 'atalhos'],
     })
   }
   return (
@@ -200,6 +203,7 @@ function Rail() {
     <nav className="rail" aria-label="Ferramentas">
       <IconButton label="Formas" keys="S" active={drawer === 'formas'} className="drawer-btn" onClick={act.biblioteca.run}><Shapes size={18} /></IconButton>
       <IconButton label="Ícones" keys="I" active={drawer === 'icones'} className="drawer-btn" onClick={act.icones.run}><Blocks size={18} /></IconButton>
+      <IconButton label="Camadas" keys="C" active={drawer === 'camadas'} className="drawer-btn" onClick={act.camadas.run}><LayersIcon size={18} /></IconButton>
       <IconButton label="Diagrama por texto" keys="Ctrl+M" onClick={act.diagrama.run}><Workflow size={18} /></IconButton>
       <hr />
       {TOOLS.slice(0, 2).map(([t, id, Icon]) => <IconButton key={t} label={act[id].nome} keys={act[id].keys![0]} active={tool === t} onClick={act[id].run}><Icon size={18} /></IconButton>)}
@@ -219,10 +223,11 @@ function Library({ openMenu }: { openMenu: (m: MenuState) => void }) {
   const found = (Object.keys(SHAPES) as ShapeKind[]).filter((k) => plain(`${SHAPES[k].nome} ${SHAPES[k].busca ?? ''}`).includes(plain(q.trim())))
   const head = (
     <div className="lib-tabs">
-      <div role="tablist"><button type="button" role="tab" aria-selected={open === 'formas'} onClick={() => set({ drawer: 'formas' })}>Formas</button><button type="button" role="tab" aria-selected={open === 'icones'} onClick={() => set({ drawer: 'icones' })}>Ícones</button></div>
+      <div role="tablist"><button type="button" role="tab" aria-selected={open === 'formas'} onClick={() => set({ drawer: 'formas' })}>Formas</button><button type="button" role="tab" aria-selected={open === 'icones'} onClick={() => set({ drawer: 'icones' })}>Ícones</button><button type="button" role="tab" aria-selected={open === 'camadas'} onClick={() => set({ drawer: 'camadas' })}>Camadas</button></div>
       <IconButton label="Fechar painel" onClick={() => set({ drawer: null })}><ChevronLeft size={16} /></IconButton>
     </div>
   )
+  if (open === 'camadas') return <aside className="panel library" aria-label="Camadas">{head}<Layers openMenu={openMenu} /></aside>
   if (open === 'icones') return <aside className="panel library" aria-label="Ícones">{head}<IconPanel openMenu={openMenu} /></aside>
   return (
     <aside className="panel library" aria-label="Formas">
@@ -244,18 +249,6 @@ function Library({ openMenu }: { openMenu: (m: MenuState) => void }) {
         {!found.length && <p className="hint">Nenhuma forma com esse nome.</p>}
       </div>
     </aside>
-  )
-}
-
-function Welcome() {
-  const empty = useApp((s) => s.pages.length === 1 && !elementsOf(s).length && s.tool === 'select' && !s.editing)
-  if (!empty) return null
-  return (
-    <div className="welcome">
-      <h1>O que vamos desenhar?</h1>
-      <p>Escolha uma forma ao lado, dê um duplo clique para escrever ou comece por um modelo.</p>
-      <Templates onPick={(t) => { insert(t.make(), false); fitView() }} />
-    </div>
   )
 }
 

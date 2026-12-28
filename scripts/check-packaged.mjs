@@ -27,7 +27,8 @@ try {
   await page.keyboard.press('r'); await page.mouse.move(500, 500); await page.mouse.down(); await page.mouse.move(640, 600, { steps: 4 }); await page.mouse.up()
   await page.screenshot({ path: 'test-results/empacotado.png' })
   await page.waitForSelector('.state:has-text("não salvo")', { timeout: 4000 })
-  assert.ok(await page.evaluate(() => [...document.fonts].some((f) => f.family === 'Bitsumishi' && f.status === 'loaded')), 'fonte de título')
+  assert.ok(await page.evaluate(() => [...document.fonts].some((f) => f.family === 'Interface' && f.status === 'loaded') && [...document.fonts].some((f) => f.family === 'Bitsumishi' && f.status === 'loaded')), 'fontes da interface e de título')
+  assert.ok(await page.evaluate(async () => (await queryLocalFonts()).length) > 20, 'fontes do Windows')
   // guardar nos boards, voltar à home e achar a miniatura
   await page.click('.docname'); await page.click('.menu button:has-text("Guardar nos meus boards")'); await page.waitForSelector('.toast:has-text("Guardado")')
   assert.deepEqual(readdirSync(boards).filter((f) => f.endsWith('.prancheta')), ['Olá mundo.prancheta'])

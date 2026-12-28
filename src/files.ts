@@ -26,7 +26,7 @@ export async function copy(): Promise<boolean> {
 export const cut = async () => { const ids = picked().map((e) => e.id); if (await copy()) remove(ids) }
 export const copyPng = () => attempt(async () => {
   const list = get().selection.length ? picked() : elements()
-  if (!list.length) return
+  if (!list.some((e) => !e.off)) return
   const png = await toPng(list, { scale: 2, theme: get().theme, background: true })
   await bridge.copyPng(new Uint8Array(await png.arrayBuffer()))
   toast('Imagem copiada')
@@ -87,17 +87,19 @@ export async function inlineImages(list: readonly El[], theme: Theme): Promise<M
 export interface ExportOptions { format: 'png' | 'svg' | 'pdf'; scale: number; background: boolean; theme: Theme; onlySelection: boolean }
 export async function exportDrawing(o: ExportOptions): Promise<boolean> {
   const list = o.onlySelection ? picked() : elements()
-  if (!list.length) { toast('A página está vazia. Desenhe algo antes de exportar.', true); return false }
+  if (!list.some((e) => !e.off)) { toast(list.length ? 'Tudo nesta página está oculto. Mostre uma camada antes de exportar.' : 'A página está vazia. Desenhe algo antes de exportar.', true); return false }
   const s = get(), page = s.pages.find((p) => p.id === s.page)!.name
   const name = s.pages.length > 1 ? `${s.doc.name} - ${page}` : s.doc.name
   try {
-    let path: string | null
+    let path: string | null, missing: string[] = []
     if (o.format === 'png') path = await bridge.exportFile(name, 'png', new Uint8Array(await (await toPng(list, o)).arrayBuffer()))
     else {
-      const { svg, w, h } = toSvg(list, { theme: o.theme, background: o.background, css: await fontCss(list), inline: await inlineImages(list, o.theme) })
+      const fonts = await fontCss(list, o.format === 'pdf')
+      if (o.format === 'svg') missing = fonts.missing
+      const { svg, w, h } = toSvg(list, { theme: o.theme, background: o.background, css: fonts.css, inline: await inlineImages(list, o.theme) })
       path = o.format === 'svg' ? await bridge.exportFile(name, 'svg', svg) : await bridge.exportPdf(name, svg, w, h)
     }
-    if (path) { toast('Exportado'); void bridge.reveal(path) }
+    if (path) { toast(missing.length ? `Exportado. ${missing.join(', ')}: ${missing.length > 1 ? 'estas fontes não podem' : 'esta fonte não pode'} ir dentro do SVG e só ${missing.length > 1 ? 'aparecem' : 'aparece'} onde ${missing.length > 1 ? 'estiverem instaladas' : 'estiver instalada'}.` : 'Exportado'); void bridge.reveal(path) }
     return !!path
   } catch (e) { toast(`Não foi possível exportar. ${message(e)}`, true); return false }
 }

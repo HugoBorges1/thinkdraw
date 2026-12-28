@@ -47,7 +47,13 @@ async function saved(t, dir) {
   const f = files(dir).sort((x, y) => statSync(y).mtimeMs - statSync(x).mtimeMs)[0]
   return JSON.parse(readFileSync(f, 'utf8')).pages
 }
-const newBoard = async (t) => { await t.page.click('.side .new'); await t.page.waitForSelector('.stage canvas'); await t.page.waitForTimeout(450) }
+/** Board novo pela janela: em branco com Enter, ou pelo modelo de número `n`. */
+const newBoard = async (t, n = 0) => {
+  await t.page.click('.side .new'); await t.page.waitForSelector('.new-board')
+  if (n) await t.page.click(`.new-board .templates button:nth-child(${n + 1})`)
+  else await t.page.keyboard.press('Enter')
+  await t.page.waitForSelector('.stage canvas'); await t.page.waitForTimeout(450)
+}
 const home = async (t) => { await t.page.keyboard.press('Control+h'); await t.page.waitForSelector('.home .side'); await t.page.waitForTimeout(450) }
 const drag = async (page, a, b) => { await page.mouse.move(...a); await page.mouse.down(); await page.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { steps: 4 }); await page.mouse.move(...b, { steps: 4 }); await page.mouse.up() }
 
@@ -98,7 +104,7 @@ const flows = {
   },
   async arquitetura(dir) {
     const t = await open(dir), { page } = t, k = page.keyboard
-    await newBoard(t); await page.click('.templates button:nth-child(1)'); await page.waitForTimeout(300)
+    await newBoard(t, 1); await page.waitForTimeout(300)
     await t.shot('arquitetura')
     for (const ext of ['png', 'svg', 'pdf']) {
       const f = join(dir, `saida.${ext}`)
@@ -123,11 +129,12 @@ const flows = {
   },
   async modelos(dir) {
     const t = await open(dir), { page } = t, k = page.keyboard
-    await t.shot('inicio'); await newBoard(t)
-    for (const [i, name] of [[2, 'fluxo'], [3, 'dados'], [4, 'ideias']]) {
-      await page.click(`.templates button:nth-child(${i})`); await page.waitForTimeout(250); await t.shot(name)
-      await k.press('Control+a'); await k.press('Delete'); await page.waitForSelector('.templates')
-    }
+    await t.shot('inicio'); await page.click('.side .new'); await page.waitForSelector('.new-board'); await page.waitForTimeout(250); await t.shot('novo'); await k.press('Escape')
+    for (const [i, name] of [[2, 'fluxo'], [3, 'dados'], [4, 'ideias']]) { await newBoard(t, i); await t.shot(name); await home(t) }
+    // em branco é em branco: nada na tela além da folha, e o board já existe no disco
+    await newBoard(t); assert.equal(files(dir).length, 4); assert.equal(await page.locator('.stage .templates').count(), 0)
+    await page.click('.docname'); await page.click('.menu button:has-text("Inserir modelo")'); await page.click('.new-board .templates button:nth-child(1)'); await page.waitForTimeout(300); assert.ok((await saved(t, dir))[0].elements.length > 10)
+    await k.press('Control+a'); await k.press('Delete')
     await k.press('F1'); await page.waitForTimeout(150); await t.shot('atalhos'); await k.press('Escape')
     await page.click('.docname'); await page.waitForTimeout(150); await t.shot('menu'); await k.press('Escape')
     await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(860, 560)); await page.waitForTimeout(300); await t.shot('pequena')
@@ -177,11 +184,11 @@ const flows = {
     let { page } = t, k = page.keyboard
     const naming = async (name) => { await page.click('.docname'); await page.click('.menu button:has-text("Renomear")'); await page.fill('.ask input', name); await page.click('.ask .primary'); await page.waitForSelector(`.docname:has-text("${name}")`) }
     await t.stub('')
-    await newBoard(t); await page.click('.templates button:nth-child(1)'); await naming('Visão geral')
+    await newBoard(t, 1); await naming('Visão geral')
     await home(t); assert.deepEqual(files(dir).map((f) => f.split(/[\\/]/).pop()), ['Visão geral.prancheta'])
-    await newBoard(t); await page.click('.templates button:nth-child(3)'); await page.waitForTimeout(1200) // salva sozinho
+    await newBoard(t, 3); await page.waitForTimeout(1200) // salva sozinho
     assert.equal(files(dir).length, 2, 'salvou sem Ctrl+S'); await naming('Banco de dados')
-    await home(t); await newBoard(t); await page.click('.templates button:nth-child(4)'); await naming('Ideias')
+    await home(t); await newBoard(t, 4); await naming('Ideias')
     // portal
     await k.press('Shift+B'); await page.fill('.pick input', 'banco'); await t.shot('escolher-board'); await k.press('Enter'); await page.waitForTimeout(400)
     await page.click('.ties-box .soft'); await page.waitForSelector('.popover:has-text("Banco de dados")', { timeout: 4000 }); await t.shot('portal'); await k.press('Escape')
@@ -278,6 +285,75 @@ const flows = {
     t = await open(dir); await t.quit(); writeFileSync(join(dir, 'config.json'), JSON.stringify({ root: 'Q:\\\\nao-existe\\\\boards' }))
     t = await open(dir, '--manter-config'); ({ page } = t); await page.waitForSelector('.broken:has-text("Usar outra pasta")'); await t.shot('sem-pasta')
     await t.stub(rootOf(dir)); await page.click('.broken button:has-text("Usar outra pasta")'); await page.waitForSelector('.card'); await t.quit()
+  },
+  async camadas(dir) {
+    const t = await open(dir), { page } = t, k = page.keyboard, row = (n) => page.locator('.layer', { hasText: n }), read = async () => (await saved(t, dir))[0]
+    await newBoard(t); await k.press('r'); await drag(page, [420, 200], [620, 320]); await k.press('c'); await page.waitForSelector('.layers')
+    await page.click('.lib-foot button:has-text("Nova camada")'); await k.press('Escape'); await k.press('o'); await drag(page, [540, 260], [740, 400])
+    let p = await read(); assert.deepEqual(p.layers.map((l) => l.name), ['Camada 1', 'Camada 2']); assert.deepEqual(p.elements.map((e) => e.layer), p.layers.map((l) => l.id), 'desenha na camada em uso')
+    // renomear, com atalhos de desenho sem interferir
+    await row('Camada 2').locator('.name').dblclick(); await k.press('Control+a'); await k.type('Rede'); await k.press('Enter'); await page.waitForSelector('.layer:has-text("Rede")'); await t.shot('camadas')
+    // conector entre camadas some junto com a forma oculta e não entra na exportação
+    await k.press('a'); await drag(page, [440, 220], [700, 340]); await k.press('Escape'); await k.press('Escape')
+    await row('Camada 1').locator('[aria-label^="Ocultar"]').click(); await page.waitForTimeout(150); await t.shot('camada-oculta')
+    const svg = join(dir, 'c.svg'); await t.stub(svg); await t.app.evaluate(({ shell }) => { shell.showItemInFolder = () => {} }); await k.press('Control+e'); await page.click('.export button:text-is("SVG")'); await page.click('.export .primary'); await page.waitForSelector('dialog', { state: 'detached' })
+    assert.equal((readFileSync(svg, 'utf8').match(/<g /g) ?? []).length, 1, 'só a elipse aparece')
+    await page.mouse.click(440, 220); assert.equal(await page.locator('.inspector').count(), 0, 'oculto não é clicável')
+    await row('Camada 1').locator('[aria-label^="Mostrar Camada"]').click()
+    // bloquear: não seleciona, não apaga; desenhar numa camada bloqueada passa para outra
+    await row('Rede').locator('[aria-label^="Bloquear"]').click(); await page.mouse.click(720, 380); assert.equal(await page.locator('.inspector').count(), 0)
+    await k.press('Control+a'); await k.press('Delete'); p = await read(); assert.deepEqual(p.elements.map((e) => e.kind ?? e.type), ['ellipse', 'link'], 'só a camada livre foi apagada'); await k.press('Control+z')
+    await row('Rede').locator('.name').click(); await k.press('n'); await drag(page, [900, 200], [980, 280]); await page.waitForSelector('.toast:has-text("Desenhando em Camada 1")')
+    await row('Rede').locator('[aria-label^="Desbloquear"]').click()
+    // ordem: levar a de baixo para cima muda quem cobre quem, e desfaz
+    await row('Camada 1').locator('.name').click({ button: 'right' }); await page.click('.menu button:has-text("Subir")'); p = await read(); assert.deepEqual(p.layers.map((l) => l.name), ['Rede', 'Camada 1']); assert.equal(p.elements.at(-1).kind, 'note')
+    await k.press('Control+z'); p = await read(); assert.deepEqual(p.layers.map((l) => l.name), ['Camada 1', 'Rede'])
+    // arrastar um objeto para outra camada
+    await page.waitForSelector('.object:has-text("Nota adesiva")')
+    await page.locator('.object', { hasText: 'Nota adesiva' }).dragTo(row('Rede')); p = await read(); assert.equal(p.elements.find((e) => e.kind === 'note').layer, p.layers[1].id, 'mudou de camada')
+    await page.locator('.object', { hasText: 'Retângulo' }).locator('.name').click(); assert.equal(await page.locator('.inspector').count(), 1, 'seleciona pela lista')
+    // apagar a camada leva os elementos; desfazer traz tudo
+    const n = p.elements.length; await row('Rede').locator('.name').click({ button: 'right' }); await page.click('.menu button:has-text("Apagar camada")'); p = await read(); assert.equal(p.layers.length, 1); assert.equal(p.elements.length, 1)
+    await k.press('Control+z'); p = await read(); assert.equal(p.elements.length, n); assert.equal(p.layers.length, 2)
+    // tudo bloqueado: avisa em vez de perder o traço
+    for (const l of ['Camada 1', 'Rede']) await row(l).locator('[aria-label^="Bloquear"]').first().click()
+    await k.press('p'); await drag(page, [900, 500], [980, 560]); await page.waitForSelector('.toast.bad:has-text("Todas as camadas")'); assert.equal((await read()).elements.length, n)
+    // o estado volta igual ao reabrir
+    await home(t); await page.click('.card .open'); await page.waitForSelector('.layers'); assert.equal(await page.locator('.layer [aria-label^="Desbloquear"]').count(), 2)
+    assert.deepEqual(t.errors, []); await t.quit()
+  },
+  async fontes(dir) {
+    const t = await open(dir), { page } = t, k = page.keyboard
+    const wide = (id, s = 'Largura') => page.evaluate(([f, x]) => { const c = document.createElement('canvas').getContext('2d'); c.font = `40px ${f}`; return c.measureText(x).width }, [id, s])
+    assert.ok(await page.evaluate(() => [...document.fonts].some((f) => f.family === 'Interface' && f.status === 'loaded')), 'fonte da interface')
+    await newBoard(t); await k.press('r'); await drag(page, [420, 200], [720, 320]); await k.press('Enter'); await k.type('Ação em Georgia'); await k.press('Escape')
+    await page.click('.font-more'); await page.waitForSelector('.font-list h2:has-text("Deste computador")'); assert.ok(await page.locator('.family').count() > 20); await page.waitForTimeout(300); await t.shot('fontes')
+    assert.equal(await page.locator('.family:has-text("Titan Stele")').count(), await page.evaluate(async () => +(await queryLocalFonts()).some((f) => f.family === 'Titan Stele')), 'a fonte da interface não é oferecida para desenhos')
+    await page.fill('.fonts .find input', 'georgia'); await page.click('.family button:has-text("Georgia")'); await page.waitForTimeout(400)
+    let e = (await saved(t, dir))[0].elements[0]; assert.equal(e.font, 'f:Georgia')
+    assert.ok(Math.abs(await wide('"f:Georgia"') - await wide('Georgia')) < 0.1, 'mede com a fonte certa')
+    await page.click('.faces button:text-is("Bold")'); await page.waitForTimeout(300); assert.equal((await saved(t, dir))[0].elements[0].font, 'f:Georgia-Bold'); await t.shot('fonte-aplicada')
+    // PDF com fonte do Windows: embutida nos dados e, para as que não permitem, só pelo nome
+    await t.stub(join(dir, 'g.pdf')); await t.app.evaluate(({ shell }) => { shell.showItemInFolder = () => {} }); await k.press('Escape'); await k.press('Control+a'); await k.press('Control+e'); await page.click('.export button:text-is("PDF")'); await page.click('.export .primary'); await page.waitForSelector('dialog', { state: 'detached' })
+    await t.stub(join(dir, 'l.pdf')); await page.evaluate(() => window.prancheta.exportPdf('l', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 60"><style>@font-face{font-family:"f:Georgia-Bold";src:local("Georgia-Bold")}</style><text x="10" y="40" font-size="30" font-family="&quot;f:Georgia-Bold&quot;">Ação local</text></svg>', 300, 60))
+    for (const f of ['g', 'l']) assert.match(readFileSync(join(dir, `${f}.pdf`), 'latin1'), /FontName\s*\/[A-Z]{6}\+Georgia-Bold/, `${f}: Georgia no PDF`)
+    if (!(await page.locator('.panel.fonts').count())) await page.click('.font-more')
+    // trazer um arquivo de fonte sem instalar (uma fonte livre, com outro nome interno)
+    const { createRequire } = await import('node:module'), free = createRequire(import.meta.url).resolve('@fontsource/barlow/files/barlow-latin-700-normal.woff2')
+    copyFileSync(free, join(dir, 'Minha Fonte.woff2')); writeFileSync(join(dir, 'falsa.ttf'), 'nada')
+    await page.fill('.fonts .find input', ''); await page.setInputFiles('.fonts input[type=file]', [join(dir, 'Minha Fonte.woff2')]); await page.waitForSelector('.toast:has-text("adicionada")'); await page.waitForTimeout(300)
+    e = (await saved(t, dir))[0].elements[0]; assert.equal(e.font, 'f:Minha Fonte'); assert.ok(existsSync(join(rootOf(dir), '.fontes', 'Minha Fonte.woff2')))
+    await page.setInputFiles('.fonts input[type=file]', [join(dir, 'falsa.ttf')]); await page.waitForSelector('.toast.bad:has-text("falsa.ttf")'); assert.equal(readdirSync(join(rootOf(dir), '.fontes')).length, 1)
+    // SVG e PDF levam a fonte junto
+    for (const ext of ['svg', 'pdf']) {
+      const f = join(dir, `f.${ext}`); await t.stub(f); await t.app.evaluate(({ shell }) => { shell.showItemInFolder = () => {} }); await k.press('Escape'); await k.press('Control+a'); await k.press('Control+e'); await page.click(`.export button:text-is("${ext.toUpperCase()}")`); await page.click('.export .primary'); await page.waitForSelector('dialog', { state: 'detached' })
+      if (ext === 'svg') assert.match(readFileSync(f, 'utf8'), /@font-face\{font-family:"f:Minha Fonte";src:url\(data:/); else copyFileSync(f, join(shots, 'fontes.pdf'))
+    }
+    // board com uma fonte que não existe aqui: avisa e não troca a escolha
+    const board = files(dir)[0], doc = JSON.parse(readFileSync(board, 'utf8')); await home(t); doc.pages[0].elements[0].font = 'f:NaoExiste-Regular'; writeFileSync(board, JSON.stringify(doc))
+    await t.quit()
+    const u = await open(dir); await u.page.click('.card .open'); await u.page.waitForSelector('.stage canvas'); await u.page.waitForTimeout(700); await u.page.keyboard.press('Control+a'); await u.page.waitForSelector('.inspector:has-text("não está neste computador")')
+    assert.equal((await saved(u, dir))[0].elements[0].font, 'f:NaoExiste-Regular'); assert.deepEqual(u.errors.filter((x) => !/404|Failed to load/.test(x)), []); await u.quit()
   },
   async icones(dir) {
     const bad = `<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24" onload="alert(1)"><style>@import url(http://x.test/a.css);.a{fill:#ff0000}</style><script>alert(2)</script><image href="http://x.test/p.png"/><foreignObject><b>oi</b></foreignObject><a xlink:href="javascript:alert(3)"><path class="a" d="M2 2h20v20H2z"/></a><path style="fill:url(http://x.test/#g)" d="M4 4h4v4z"/></svg>`

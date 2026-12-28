@@ -79,7 +79,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, elements: readonly El[]
   const scene = Scene.of(elements)
   ctx.lineCap = ctx.lineJoin = 'round'
   for (const e of elements) {
-    if (e.id === skip) continue
+    if (e.off || e.id === skip) continue
     if (view && !intersects(scene.visual(e), view)) continue
     drawElement(ctx, e, scene, theme, fade?.has(e.id) ? 0.2 : 1)
   }

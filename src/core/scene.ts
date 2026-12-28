@@ -112,8 +112,9 @@ function sidesOf(l: LinkEl, ra: Rect, rb: Rect): [Dir, Dir] {
   return [pickSides(ra, first ? { ...first, w: 0, h: 0 } : rb)[0], pickSides(rb, last ? { ...last, w: 0, h: 0 } : ra)[0]]
 }
 
-const linkCache = new WeakMap<LinkEl, { key: string; geo: LinkGeo }>()
-const sceneCache = new WeakMap<readonly El[], Scene>()
+let linkCache = new WeakMap<LinkEl, { key: string; geo: LinkGeo }>()
+let sceneCache = new WeakMap<readonly El[], Scene>()
+export const forgetScenes = () => { linkCache = new WeakMap(); sceneCache = new WeakMap() }
 
 export class Scene {
   readonly map = new Map<string, El>()
@@ -145,11 +146,12 @@ export class Scene {
     const sides = new Map<string, { l: LinkEl; end: 'a' | 'b'; to: number; box: BoxEl; dir: Dir }[]>()
     for (const l of this.elements) {
       if (l.type !== 'link') continue
+      // Setas ocultas não reservam lugar ao lado das visíveis.
       const A = this.box(l.a.id), B = this.box(l.b.id)
       const ra = A ? boxBounds(A) : { ...l.a, w: 0, h: 0 }, rb = B ? boxBounds(B) : { ...l.b, w: 0, h: 0 }
       const [sa, sb] = sidesOf(l, ra, rb)
       out.set(l.id, { sa, sb, oa: 0, ob: 0, bias: 0, na: 1, nb: 1 })
-      if (l.route !== 'ortho') continue
+      if (l.route !== 'ortho' || l.off) continue
       const add = (end: 'a' | 'b', box: BoxEl | undefined, dir: Dir, other: Rect) => {
         if (!box || l[end].u !== undefined) return
         const key = box.id + dir, to = VEC[dir].x ? center(other).y : center(other).x
@@ -196,7 +198,7 @@ export class Scene {
     const ca = center(ra), cb = center(rb)
     const others: Rect[] = []
     for (const e of this.elements) {
-      if (e.type === 'link' || e.type === 'draw' || e.type === 'text' || e === A || e === B || (e.type === 'shape' && e.kind === 'boundary')) continue
+      if (e.off || e.type === 'link' || e.type === 'draw' || e.type === 'text' || e === A || e === B || (e.type === 'shape' && e.kind === 'boundary')) continue
       const r = boxBounds(e)
       if (intersects(r, zone) && !inRect(ca, r) && !inRect(cb, r)) others.push(r)
     }
@@ -268,7 +270,7 @@ export class Scene {
     let weak: El | null = null
     for (let i = this.elements.length - 1; i >= 0; i--) {
       const e = this.elements[i]
-      if (!accept(e)) continue
+      if (e.off || !accept(e)) continue
       const h = this.hit(e, p, tol)
       if (h === 2) return e
       if (h === 1) weak ??= e
