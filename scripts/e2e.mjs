@@ -23,6 +23,14 @@ async function open(dir, ...args) {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   await page.waitForSelector('.home .side, .stage canvas, .broken')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1360, 860))
+  // A área de transferência é uma só no Windows: roteiros em paralelo se atropelariam e apagariam o que o usuário copiou.
+  // Cada um usa uma de mentira; só quem pede a de verdade mexe nela, e devolve o que havia.
+  if (args.includes('--area-real')) await app.evaluate(async ({ clipboard }) => {
+    // Lê tudo já: depois de outra cópia, os itens antigos ficam vazios.
+    globalThis.__antes = []
+    for (const item of await clipboard.read().catch(() => [])) { const o = {}; for (const type of item.types) try { o[type] = await item.getType(type) } catch { /* formato que não dá para guardar */ } if (Object.keys(o).length) globalThis.__antes.push(o) }
+  })
+  else await app.evaluate(({ clipboard }) => { let kept = []; clipboard.write = async (items) => { kept = items }; clipboard.read = async () => kept })
   // Qualquer tecla encerra a cena de abertura.
   if (!args.includes('--com-abertura')) await page.keyboard.press('Shift')
   await page.waitForTimeout(400)
@@ -32,7 +40,8 @@ async function open(dir, ...args) {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] })
   }, path)
   const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) })
-  const quit = () => app.evaluate(({ app: a }) => a.exit(0)).catch(() => {}).then(() => app.close().catch(() => {}))
+  const quit = async () => { if (args.includes('--area-real')) await app.evaluate(async ({ clipboard, ClipboardItem }) => { if (globalThis.__antes.length) await clipboard.write(globalThis.__antes.map((o) => new ClipboardItem(o))); else clipboard.clear() }).catch((e) => console.log('      (área de transferência não devolvida:', e.message, ')')); await leave() }
+  const leave = () => app.evaluate(({ app: a }) => a.exit(0)).catch(() => {}).then(() => app.close().catch(() => {}))
   return { app, page, errors, stub, shot, quit }
 }
 /** Arquivos de boards na pasta de teste. */
@@ -61,7 +70,7 @@ const drag = async (page, a, b) => { await page.mouse.move(...a); await page.mou
 
 const flows = {
   async desenhar(dir) {
-    const t = await open(dir), { page } = t, k = page.keyboard
+    const t = await open(dir, '--area-real'), { page } = t, k = page.keyboard
     await newBoard(t); await t.shot('vazio')
     await k.press('r'); await drag(page, [420, 200], [580, 290])
     await k.press('Enter'); await k.type('API de pedidos'); await k.press('Escape')
