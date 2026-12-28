@@ -23,13 +23,18 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # The Electron binary is fetched on first use. Doing it here keeps it out of the test time.
+      - run: node node_modules/electron/install.js
+        timeout-minutes: 5
       - name: App flows (Linux)
         if: runner.os == 'Linux'
+        timeout-minutes: 10
         run: |
           sudo apt-get update -qq && sudo apt-get install -qqy xvfb fonts-dejavu-core
           xvfb-run -a -s "-screen 0 1600x1000x24" node scripts/e2e.mjs
       - name: App flows (Windows)
         if: runner.os == 'Windows'
+        timeout-minutes: 10
         run: node scripts/e2e.mjs
       - uses: actions/upload-artifact@v7
         if: failure()

@@ -18,6 +18,16 @@ It runs on your computer, saves plain files and needs no account.
 
 ![A system architecture drawn in ThinkDraw](docs/en/architecture.png)
 
+## Your work stays on your computer
+
+**ThinkDraw runs locally. It does not collect any data, and it does not send your drawings anywhere.**
+
+- No account, no telemetry, no analytics, no ads and no cloud.
+- Your boards are ordinary files, in a folder you choose. Nobody else sees them unless you share them.
+- It works with the internet turned off.
+
+There is one optional feature that uses the network: the **Web** tab of the icon panel. When you search there, the words you type go to the public [Iconify](https://iconify.design) service, and the icons come from it. If you never search there, ThinkDraw makes no network request at all. The automated tests watch the network and fail if it ever does.
+
 ## What you can do
 
 **Draw and connect**
@@ -96,7 +106,7 @@ To check a download, compare it with `SHA256SUMS.txt` in the same release:
 sha256sum --check --ignore-missing SHA256SUMS.txt
 ```
 
-**Tested on** Windows 11 and Ubuntu 26.04 (through WSL). Other systems in the table should work but have not been tested yet, so [reports](https://github.com/HugoBorges1/thinkdraw/issues) are welcome.
+**Tested on** Windows 11 and Ubuntu 26.04 (through WSL) with the full test suite. The packages were also installed and opened on minimal images of Ubuntu 24.04, Debian 13, Fedora 45 and Arch. Not tested yet: Windows 10, openSUSE and real Linux desktops such as GNOME and KDE, so [reports](https://github.com/HugoBorges1/thinkdraw/issues) are welcome.
 
 ## First steps
 
@@ -112,11 +122,10 @@ sha256sum --check --ignore-missing SHA256SUMS.txt
 | <kbd>Ctrl</kbd>+<kbd>M</kbd> | Diagram from text |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Export |
 
-## Your files and your privacy
+## Your files
 
 - Each board is one `.thinkdraw` file (readable JSON) in the `ThinkDraw` folder inside your Documents. You can pick another folder in the settings. Collections are subfolders. Copy the folder and you have a full backup.
-- There is no account, telemetry or cloud. The app works offline.
-- It goes online for one thing only: when you use the **Web** tab of the icon panel, the words you type are sent to the public Iconify API.
+- Preferences are kept in the app's settings folder: `%APPDATA%\ThinkDraw` on Windows and `~/.config/ThinkDraw` on Linux.
 
 ## How it works
 
@@ -201,7 +210,7 @@ To send code:
 
 ## About this project
 
-ThinkDraw is free and open source, and it is not run for profit. There are no ads, no paid plan and no data collection.
+ThinkDraw is free and open source, and it is not run for profit. There are no ads, no paid plan and [no data collection](#your-work-stays-on-your-computer).
 
 It was inspired by the experience of using tools such as Excalidraw, Whimsical and draw.io. It was written from scratch. **No reverse engineering, decompiling or copying of similar software was used.** ThinkDraw is not affiliated with any of them, and their names belong to their owners.
 

@@ -46,6 +46,8 @@ async function open(dir, ...args) {
     for (const item of await clipboard.read().catch(() => [])) { const o = {}; for (const type of item.types) try { o[type] = await item.getType(type) } catch { /* formato que não dá para guardar */ } if (Object.keys(o).length) globalThis.__antes.push(o) }
   })
   else await app.evaluate(({ clipboard }) => { let kept = []; clipboard.write = async (items) => { kept = items }; clipboard.read = async () => kept })
+  // O README promete que nada sai do computador: qualquer pedido à rede fica anotado e é conferido ao fechar.
+  await app.evaluate(({ session }) => { globalThis.__rede = []; session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (d, go) => { globalThis.__rede.push(d.url); go({}) }) })
   // Qualquer tecla encerra a cena de abertura.
   if (!args.includes('--com-abertura')) await page.keyboard.press('Shift')
   await page.waitForTimeout(400)
@@ -55,7 +57,11 @@ async function open(dir, ...args) {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] })
   }, path)
   const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) })
-  const quit = async () => { if (args.includes('--area-real')) await app.evaluate(async ({ clipboard, ClipboardItem }) => { if (globalThis.__antes.length) await clipboard.write(globalThis.__antes.map((o) => new ClipboardItem(o))); else clipboard.clear() }).catch((e) => console.log('      (área de transferência não devolvida:', e.message, ')')); await leave() }
+  const quit = async () => {
+    const asked = await app.evaluate(() => globalThis.__rede), fine = args.includes('--busca-na-web') ? /^https:\/\/api2?\.iconify\.design\// : /^$/
+    assert.deepEqual(asked.filter((u) => !fine.test(u)), [], 'pedidos à rede'); if (args.includes('--busca-na-web')) assert.ok(asked.length, 'a vigia da rede funciona')
+    if (args.includes('--area-real')) await app.evaluate(async ({ clipboard, ClipboardItem }) => { if (globalThis.__antes.length) await clipboard.write(globalThis.__antes.map((o) => new ClipboardItem(o))); else clipboard.clear() }).catch((e) => console.log('      (área de transferência não devolvida:', e.message, ')')); await leave()
+  }
   const leave = () => app.evaluate(({ app: a }) => a.exit(0)).catch(() => {}).then(() => app.close().catch(() => {}))
   return { app, page, errors, stub, shot, quit }
 }
@@ -65,7 +71,7 @@ const files = (dir) => readdirSync(rootOf(dir), { recursive: true }).map(String)
 async function save(t) {
   await t.page.evaluate(() => document.querySelector('.toast')?.setAttribute('data-old', ''))
   await t.page.keyboard.press('Control+s')
-  await t.page.waitForSelector('.toast:not([data-old]):has-text("Salvo")')
+  await t.page.waitForSelector('.toast:not([data-old]):not(.leaving):has-text("Salvo")')
 }
 /** Lê o board salvando de verdade: só vale o que chegou ao disco. */
 async function saved(t, dir) {
@@ -495,7 +501,7 @@ const flows = {
   async icones(dir) {
     const bad = `<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24" onload="alert(1)"><style>@import url(http://x.test/a.css);.a{fill:#ff0000}</style><script>alert(2)</script><image href="http://x.test/p.png"/><foreignObject><b>oi</b></foreignObject><a xlink:href="javascript:alert(3)"><path class="a" d="M2 2h20v20H2z"/></a><path style="fill:url(http://x.test/#g)" d="M4 4h4v4z"/></svg>`
     writeFileSync(join(dir, 'meu-logo.svg'), bad); writeFileSync(join(dir, 'preto.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="24"><rect width="48" height="24"/></svg>'); writeFileSync(join(dir, 'quebrado.svg'), '<svg')
-    const t = await open(dir), { page } = t, k = page.keyboard
+    const t = await open(dir, '--busca-na-web'), { page } = t, k = page.keyboard
     await newBoard(t); await k.press('i'); await t.shot('icones-vazio')
     await page.setInputFiles('.lib-foot input[type=file]', [join(dir, 'meu-logo.svg'), join(dir, 'preto.svg'), join(dir, 'quebrado.svg')]); await page.waitForSelector('.toast.bad:has-text("quebrado.svg")')
     await page.waitForTimeout(300)
@@ -594,6 +600,8 @@ const names = only ? [only] : Object.keys(flows).filter((n) => n !== 'desempenho
 const queue = [...names], results = []
 const run = async (name) => {
   const dir = mkdtempSync(join(tmpdir(), 'prancheta-'))
+  // Numa máquina remota, saber quem começou é o que mostra onde travou.
+  if (process.env.CI) console.log('...   ', name)
   try { await Promise.race([flows[name](dir), new Promise((_, no) => setTimeout(() => no(new Error('demorou demais')), 60000).unref())]); console.log('ok   ', name); return true }
   catch (e) { console.log('FALHA', name, '\n', e.stack?.split('\n').slice(0, 12).join('\n')); return false }
   finally { closeAll(dir); try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) } catch { /* o sistema ainda segura a pasta */ } }

@@ -18,6 +18,16 @@ Roda no seu computador, salva arquivos comuns e não pede conta.
 
 ![Uma arquitetura de sistema desenhada no ThinkDraw](docs/pt/arquitetura.png)
 
+## Seu trabalho fica no seu computador
+
+**O ThinkDraw roda localmente. Ele não coleta nenhum dado e não envia seus desenhos para lugar nenhum.**
+
+- Sem conta, sem telemetria, sem estatísticas de uso, sem anúncios e sem nuvem.
+- Seus boards são arquivos comuns, na pasta que você escolher. Ninguém mais os vê, a não ser que você compartilhe.
+- Funciona com a internet desligada.
+
+Só um recurso, opcional, usa a rede: a aba **Web** do painel de ícones. Quando você busca ali, as palavras digitadas vão para o serviço público [Iconify](https://iconify.design), e os ícones vêm de lá. Se você nunca buscar ali, o ThinkDraw não faz nenhum acesso à rede. Os testes automáticos vigiam a rede e falham se isso mudar.
+
 ## O que dá para fazer
 
 **Desenhar e ligar**
@@ -96,7 +106,7 @@ Para conferir o que você baixou, compare com o `SHA256SUMS.txt` da mesma versã
 sha256sum --check --ignore-missing SHA256SUMS.txt
 ```
 
-**Testado em** Windows 11 e Ubuntu 26.04 (pelo WSL). Os outros sistemas da tabela devem funcionar, mas ainda não foram testados: [conte como foi](https://github.com/HugoBorges1/thinkdraw/issues).
+**Testado em** Windows 11 e Ubuntu 26.04 (pelo WSL) com todos os testes. Os pacotes também foram instalados e abertos em imagens mínimas do Ubuntu 24.04, Debian 13, Fedora 45 e Arch. Ainda sem teste: Windows 10, openSUSE e ambientes Linux de verdade, como GNOME e KDE. Se usar um deles, [conte como foi](https://github.com/HugoBorges1/thinkdraw/issues).
 
 ## Primeiros passos
 
@@ -112,11 +122,10 @@ sha256sum --check --ignore-missing SHA256SUMS.txt
 | <kbd>Ctrl</kbd>+<kbd>M</kbd> | Diagrama por texto |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Exporta |
 
-## Seus arquivos e sua privacidade
+## Seus arquivos
 
 - Cada board é um arquivo `.thinkdraw` (JSON legível) na pasta `ThinkDraw`, dentro de Documentos. Dá para escolher outra pasta nas configurações. As coleções são subpastas. Copiar a pasta já é um backup completo.
-- Não há conta, telemetria nem nuvem. O app funciona sem internet.
-- Ele só acessa a rede para uma coisa: quando você usa a aba **Web** do painel de ícones, as palavras digitadas vão para a API pública do Iconify.
+- As preferências ficam na pasta de configurações do app: `%APPDATA%\ThinkDraw` no Windows e `~/.config/ThinkDraw` no Linux.
 
 ## Como funciona
 
@@ -201,7 +210,7 @@ Para mandar código:
 
 ## Sobre o projeto
 
-O ThinkDraw é gratuito, de código aberto e sem fins lucrativos. Não tem anúncios, plano pago nem coleta de dados.
+O ThinkDraw é gratuito, de código aberto e sem fins lucrativos. Não tem anúncios, plano pago nem [coleta de dados](#seu-trabalho-fica-no-seu-computador).
 
 Ele foi inspirado na experiência de usar ferramentas como Excalidraw, Whimsical e draw.io, e foi escrito do zero. **Não houve engenharia reversa, descompilação nem cópia de softwares semelhantes.** O ThinkDraw não tem ligação com nenhum deles, e os nomes pertencem aos seus donos.
 
