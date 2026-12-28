@@ -182,9 +182,9 @@ function parseLayers(list: unknown): Layer[] | undefined {
 
 export function parseDoc(text: string): Doc {
   let raw: any
-  try { raw = JSON.parse(text) } catch { throw new Error('O arquivo está corrompido ou não é um desenho da Prancheta.') }
-  if (raw?.app !== 'prancheta' || !Array.isArray(raw.pages)) throw new Error('Este arquivo não é um desenho da Prancheta.')
-  if (raw.version > 3) throw new Error('Este desenho foi feito numa versão mais nova da Prancheta. Atualize o app para abrir.')
+  try { raw = JSON.parse(text) } catch { throw new Error('O arquivo está corrompido ou não é um board do ThinkDraw.') }
+  if (raw?.app !== 'prancheta' || !Array.isArray(raw.pages)) throw new Error('Este arquivo não é um board do ThinkDraw.')
+  if (raw.version > 3) throw new Error('Este desenho foi feito numa versão mais nova do ThinkDraw. Atualize o app para abrir.')
   const pages: Page[] = raw.pages.map((p: any, i: number) => newPage(str(p?.name, `Página ${i + 1}`), parseElements(p?.elements), parseLayers(p?.layers)))
   return { app: 'prancheta', version: 3, ...(isId(raw.id) ? { id: raw.id } : {}), pages: pages.length ? pages : [newPage('Página 1')] }
 }

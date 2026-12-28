@@ -4,6 +4,7 @@ import { boardCard } from '../core/display'
 import { SHAPES } from '../core/shapes'
 import type { El, Layer } from '../core/types'
 import { activeLayer, addLayer, elementsOf, get, layersOf, moveLayer, moveToLayer, pickLayer, removeLayer, renameLayer, select, set, toggleElement, toggleLayer, useApp, withGroups } from '../state/store'
+import { useFlip } from './motion'
 import type { MenuState } from './parts'
 
 const LAYER = 'application/x-prancheta-camada', OBJECT = 'application/x-prancheta-objeto'
@@ -20,6 +21,8 @@ export function labelOf(e: El): string {
 export function Layers({ openMenu }: { openMenu: (m: MenuState) => void }) {
   const layers = useApp(layersOf), list = useApp(elementsOf), active = useApp(activeLayer), selection = useApp((s) => s.selection)
   const [open, setOpen] = useState<Record<string, boolean>>({}), [naming, setNaming] = useState<string | null>(null), [over, setOver] = useState<string | null>(null), lastPick = useRef<string | null>(null)
+  const tree = useRef<HTMLDivElement>(null)
+  useFlip(tree, `${layers.map((l) => l.id).join()}|${list.map((e) => `${e.id}${e.layer}`).join()}|${JSON.stringify(open)}|${active}`)
   const picks = new Set(selection), top = [...layers].reverse()
   const by = new Map<string, El[]>(layers.map((l) => [l.id, []]))
   for (let i = list.length - 1; i >= 0; i--) by.get(list[i].layer ?? '')?.push(list[i])
@@ -60,11 +63,11 @@ export function Layers({ openMenu }: { openMenu: (m: MenuState) => void }) {
   }
   return (
     <>
-      <div className="lib-list layers" role="tree" aria-label="Camadas, da frente para o fundo">
+      <div className="lib-list layers" ref={tree} role="tree" aria-label="Camadas, da frente para o fundo">
         {top.map((l) => {
           const items = by.get(l.id) ?? [], shown = open[l.id] ?? l.id === active
           return (
-            <section key={l.id} className={`${l.id === active ? 'active' : ''} ${over === l.id ? 'over' : ''} ${l.hidden ? 'dim' : ''}`} {...drop(l)}>
+            <section key={l.id} data-flip={l.id} className={`${l.id === active ? 'active' : ''} ${over === l.id ? 'over' : ''} ${l.hidden ? 'dim' : ''}`} {...drop(l)}>
               <div className="layer" role="treeitem" aria-selected={l.id === active} aria-expanded={shown} draggable={naming !== l.id} onDragStart={(e) => { e.dataTransfer.setData(LAYER, l.id); e.dataTransfer.effectAllowed = 'move' }} onContextMenu={(e) => { e.preventDefault(); menu(l, e.clientX, e.clientY) }}>
                 <button type="button" className="twist" aria-label={shown ? `Recolher ${l.name}` : `Mostrar o que há em ${l.name}`} onClick={() => setOpen({ ...open, [l.id]: !shown })}><ChevronRight size={14} /></button>
                 {naming === l.id
@@ -75,7 +78,7 @@ export function Layers({ openMenu }: { openMenu: (m: MenuState) => void }) {
                 <button type="button" className="flag" aria-pressed={!!l.hidden} aria-label={l.hidden ? `Mostrar ${l.name}` : `Ocultar ${l.name}`} title={l.hidden ? 'Mostrar' : 'Ocultar'} onClick={() => toggleLayer(l.id, 'hidden')}>{l.hidden ? <EyeOff size={14} /> : <Eye size={14} />}</button>
               </div>
               {shown && items.slice(0, MANY).map((e) => (
-                <div key={e.id} className={`object ${over === e.id ? 'over' : ''} ${e.off ? 'dim' : ''}`} role="treeitem" aria-selected={picks.has(e.id)} draggable onDragStart={(ev) => { ev.stopPropagation(); ev.dataTransfer.setData(OBJECT, (picks.has(e.id) ? selection : [e.id]).join()); ev.dataTransfer.effectAllowed = 'move' }} {...drop(l, e.id)}>
+                <div key={e.id} data-flip={e.id} className={`object ${over === e.id ? 'over' : ''} ${e.off ? 'dim' : ''}`} role="treeitem" aria-selected={picks.has(e.id)} draggable onDragStart={(ev) => { ev.stopPropagation(); ev.dataTransfer.setData(OBJECT, (picks.has(e.id) ? selection : [e.id]).join()); ev.dataTransfer.effectAllowed = 'move' }} {...drop(l, e.id)}>
                   <button type="button" className="name" onClick={(ev) => pick(ev, e, l)}><span>{labelOf(e)}</span></button>
                   <button type="button" className="flag" aria-pressed={!!e.locked} aria-label={e.locked ? 'Desbloquear' : 'Bloquear'} onClick={() => toggleElement(e.id, 'locked')}>{e.locked ? <Lock size={12} /> : <LockOpen size={12} />}</button>
                   <button type="button" className="flag" aria-pressed={!!e.hidden} aria-label={e.hidden ? 'Mostrar' : 'Ocultar'} onClick={() => toggleElement(e.id, 'hidden')}>{e.hidden ? <EyeOff size={13} /> : <Eye size={13} />}</button>

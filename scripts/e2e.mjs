@@ -15,7 +15,7 @@ const rootOf = (dir) => join(dir, 'boards')
 async function open(dir, ...args) {
   mkdirSync(rootOf(dir), { recursive: true })
   if (!args.includes('--manter-config')) writeFileSync(join(dir, 'config.json'), JSON.stringify({ root: rootOf(dir) }))
-  const app = await _electron.launch({ executablePath: electron, args: ['.', `--user-data-dir=${dir}`, ...args] })
+  const app = await _electron.launch({ executablePath: electron, args: ['.', `--user-data-dir=${dir}`, '--mute-audio', ...args] })
   const page = await app.firstWindow()
   page.setDefaultTimeout(7000)
   const errors = []
@@ -23,6 +23,8 @@ async function open(dir, ...args) {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   await page.waitForSelector('.home .side, .stage canvas, .broken')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1360, 860))
+  // Qualquer tecla encerra a cena de abertura.
+  if (!args.includes('--com-abertura')) await page.keyboard.press('Shift')
   await page.waitForTimeout(400)
   const stub = (path) => app.evaluate(({ dialog, shell }, p) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: p })
@@ -34,7 +36,7 @@ async function open(dir, ...args) {
   return { app, page, errors, stub, shot, quit }
 }
 /** Arquivos de boards na pasta de teste. */
-const files = (dir) => readdirSync(rootOf(dir), { recursive: true }).map(String).filter((f) => f.endsWith('.prancheta')).map((f) => join(rootOf(dir), f))
+const files = (dir) => readdirSync(rootOf(dir), { recursive: true }).map(String).filter((f) => /\.(thinkdraw|prancheta)$/.test(f)).map((f) => join(rootOf(dir), f))
 /** Salva e espera um aviso novo, não o de antes. */
 async function save(t) {
   await t.page.evaluate(() => document.querySelector('.toast')?.setAttribute('data-old', ''))
@@ -102,7 +104,7 @@ const flows = {
     assert.deepEqual([born.kind, born.text, born.stroke, born.finish], ['database', 'Réplica', e[0].stroke, e[0].finish]); assert.deepEqual([tie.a.id, tie.b.id], [e[0].id, born.id])
     // um Ctrl+Z desfaz o texto e outro desfaz forma e seta juntas; Esc fecha sem criar nada; o botão direito no + também abre
     await k.press('Control+z'); await k.press('Control+z'); [{ elements: e }] = await saved(t, dir); assert.equal(e.length, n0)
-    await k.press('Escape'); await page.mouse.click(440, 215); await page.mouse.click(604, 245, { button: 'right' }); await page.waitForSelector('.shape-picker .again'); await k.press('Escape'); assert.equal(await page.locator('.shape-picker').count(), 0)
+    await k.press('Escape'); await page.mouse.click(440, 215); await page.mouse.click(604, 245, { button: 'right' }); await page.waitForSelector('.shape-picker .again'); await k.press('Escape'); assert.equal(await page.locator('.shape-picker:not(.leaving)').count(), 0)
     await page.mouse.click(604, 245, { button: 'right' }); await k.press('Enter'); await k.press('Escape'); [{ elements: e }] = await saved(t, dir); assert.equal(e.length, n0 + 2); assert.equal(e.at(-1).kind, e[0].kind, 'Enter repete a atual'); await k.press('Control+z')
     // borracha
     await k.press('e'); await drag(page, [500, 540], [540, 640]); await k.press('v')
@@ -195,7 +197,7 @@ const flows = {
     const naming = async (name) => { await page.click('.docname'); await page.click('.menu button:has-text("Renomear")'); await page.fill('.ask input', name); await page.click('.ask .primary'); await page.waitForSelector(`.docname:has-text("${name}")`) }
     await t.stub('')
     await newBoard(t, 1); await naming('Visão geral')
-    await home(t); assert.deepEqual(files(dir).map((f) => f.split(/[\\/]/).pop()), ['Visão geral.prancheta'])
+    await home(t); assert.deepEqual(files(dir).map((f) => f.split(/[\\/]/).pop()), ['Visão geral.thinkdraw'])
     await newBoard(t, 3); await page.waitForTimeout(1200) // salva sozinho
     assert.equal(files(dir).length, 2, 'salvou sem Ctrl+S'); await naming('Banco de dados')
     await home(t); await newBoard(t, 4); await naming('Ideias')
@@ -212,7 +214,7 @@ const flows = {
     await page.hover('.card:has-text("Ideias")'); await page.click('.card:has-text("Ideias") .fav')
     await page.click('[aria-label="Nova coleção"]'); await page.fill('.ask input', 'Projeto X'); await page.click('.ask .primary'); await page.waitForSelector('.shelf h1:has-text("Projeto X")')
     await page.click('.side button:has-text("Todos")'); await page.click('.card:has-text("Banco de dados")', { button: 'right' }); await page.click('.menu button:has-text("Mover para Projeto X")'); await page.waitForTimeout(400)
-    assert.ok(existsSync(join(rootOf(dir), 'Projeto X', 'Banco de dados.prancheta')))
+    assert.ok(existsSync(join(rootOf(dir), 'Projeto X', 'Banco de dados.thinkdraw')))
     await page.fill('.shelf .find input', 'gateway'); await page.waitForTimeout(150); assert.equal(await page.locator('.card').count(), 1); await page.fill('.shelf .find input', '')
     // mapa: conectar arrastando
     await page.click('.side button:has-text("Mapa")'); await page.waitForTimeout(400)
@@ -234,7 +236,7 @@ const flows = {
   /** Pressa: nada se perde ao fechar, trocar de board ou desfazer na hora errada. */
   async pressa(dir) {
     let t = await open(dir), { page } = t, k = page.keyboard
-    const read = (name) => JSON.parse(readFileSync(files(dir).find((f) => f.endsWith(`${name}.prancheta`)), 'utf8')).pages[0].elements
+    const read = (name) => JSON.parse(readFileSync(files(dir).find((f) => f.endsWith(`${name}.thinkdraw`)), 'utf8')).pages[0].elements
     await newBoard(t); await k.press('r'); await drag(page, [500, 300], [640, 400]); await k.press('Enter'); await k.type('meio da frase')
     await k.press('Escape'); await page.mouse.dblclick(560, 600); await k.type('digitando')
     // sai pelo clique, com o campo de texto ainda aberto
@@ -257,7 +259,7 @@ const flows = {
     // a pasta recusa gravações: avisa, guarda uma cópia e tenta de novo
     t = await open(dir); ({ page } = t); k = page.keyboard
     await page.click('.card .open >> nth=0'); await page.waitForSelector('.stage canvas'); await page.waitForTimeout(500)
-    await t.app.evaluate(() => { const fs = process.getBuiltinModule('fs/promises'); globalThis.__w = fs.writeFile; fs.writeFile = async (p, ...a) => { if (String(p).includes('.prancheta.')) throw Object.assign(new Error('cheio'), { code: 'ENOSPC', syscall: 'write' }); return globalThis.__w(p, ...a) } })
+    await t.app.evaluate(() => { const fs = process.getBuiltinModule('fs/promises'); globalThis.__w = fs.writeFile; fs.writeFile = async (p, ...a) => { if (String(p).includes('.thinkdraw.')) throw Object.assign(new Error('cheio'), { code: 'ENOSPC', syscall: 'write' }); return globalThis.__w(p, ...a) } })
     await k.press('o'); await drag(page, [420, 560], [520, 640])
     const refused = await page.waitForSelector('.toast.bad:has-text("disco está cheio")', { timeout: 4000 }).then(() => true, () => false)
     await t.app.evaluate(() => { process.getBuiltinModule('fs/promises').writeFile = globalThis.__w })
@@ -276,8 +278,8 @@ const flows = {
     await home(t); await t.stub(file); await k.press('Control+o'); await page.waitForSelector('.stage canvas'); await page.waitForTimeout(300); assert.equal(await page.locator('.state').count(), 0, 'abre como board')
     await k.press('o'); await drag(page, [700, 300], [800, 380]); await page.waitForTimeout(1000); assert.equal(idOf(file), id, 'mantém o id'); assert.equal(files(dir).length, 1)
     // cópia numa pasta de nome parecido é outro arquivo, e não o board atual
-    const twin = join(dir, 'boards-backup'); mkdirSync(twin); copyFileSync(file, join(twin, 'Sem título.prancheta'))
-    await t.stub(join(twin, 'Sem título.prancheta')); await k.press('Control+o'); await page.waitForSelector('.state:has-text("arquivo avulso")'); await home(t)
+    const twin = join(dir, 'boards-backup'); mkdirSync(twin); copyFileSync(file, join(twin, 'Sem título.thinkdraw'))
+    await t.stub(join(twin, 'Sem título.thinkdraw')); await k.press('Control+o'); await page.waitForSelector('.state:has-text("arquivo avulso")'); await home(t)
     // recortar uma área leva o conteúdo junto
     await newBoard(t); await k.press('f'); await drag(page, [400, 200], [800, 600]); await k.press('r'); await drag(page, [500, 300], [600, 400]); await k.press('Escape')
     await page.mouse.click(400, 400); await k.press('Control+x'); await page.waitForTimeout(300); await k.press('Control+v'); await page.waitForTimeout(300)
@@ -286,7 +288,7 @@ const flows = {
     writeFileSync(join(dir, 'x.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 0h9v9z"/></svg>'); writeFileSync(join(dir, 'y.svg'), readFileSync(join(dir, 'x.svg')))
     await k.press('Escape'); await k.press('i'); await page.setInputFiles('.lib-foot input[type=file]', join(dir, 'x.svg')); await page.waitForSelector('.icons button'); await page.waitForTimeout(200); await home(t)
     await t.stub(rootOf(dir)); await t.app.evaluate(() => { const fs = process.getBuiltinModule('fs/promises'); globalThis.__r = fs.readFile; fs.readFile = async (p, ...a) => { if (String(p).endsWith('icones.json')) throw Object.assign(new Error('preso'), { code: 'EBUSY', syscall: 'open' }); return globalThis.__r(p, ...a) } })
-    await page.click('.root'); await page.click('.menu button:has-text("Usar outra pasta")'); await page.waitForSelector('.toast.bad'); await page.click('.card .open >> nth=0'); await page.waitForSelector('.lib-list:has-text("Não foi possível ler")')
+    await page.click('.titlebar [aria-label="Configurações"]'); await page.click('#aj-boards'); await page.click('.set button:has-text("Usar outra")'); await page.waitForSelector('.toast.bad'); await k.press('Escape'); await page.waitForSelector('dialog', { state: 'detached' }); await page.click('.card .open >> nth=0'); await page.waitForSelector('.lib-list:has-text("Não foi possível ler")')
     await t.app.evaluate(() => { process.getBuiltinModule('fs/promises').readFile = globalThis.__r })
     await page.setInputFiles('.lib-foot input[type=file]', join(dir, 'y.svg')); await page.waitForFunction(() => document.querySelectorAll('.icons button').length === 2); await page.waitForTimeout(200)
     assert.equal(JSON.parse(readFileSync(join(rootOf(dir), 'icones.json'), 'utf8')).length, 2, 'nenhum ícone perdido')
@@ -364,6 +366,52 @@ const flows = {
     await t.quit()
     const u = await open(dir); await u.page.click('.card .open'); await u.page.waitForSelector('.stage canvas'); await u.page.waitForTimeout(700); await u.page.keyboard.press('Control+a'); await u.page.waitForSelector('.inspector:has-text("não está neste computador")')
     assert.equal((await saved(u, dir))[0].elements[0].font, 'f:NaoExiste-Regular'); assert.deepEqual(u.errors.filter((x) => !/404|Failed to load/.test(x)), []); await u.quit()
+  },
+  async ajustes(dir) {
+    let t = await open(dir), { page } = t, k = page.keyboard
+    const root = () => page.evaluate(() => ({ ...document.documentElement.dataset }))
+    await page.evaluate(() => { window.__sons = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { window.__sons.push({ ms: Math.round(this.buffer.duration * 1000), rate: this.playbackRate.value }); return start.apply(this, a) } })
+    const count = async (fn) => { const a = await page.evaluate(() => window.__sons.length); await fn(); await page.waitForTimeout(160); return (await page.evaluate(() => window.__sons.length)) - a }
+    // configurações: aparência
+    await k.press('Control+,'); await page.waitForSelector('.set'); await page.waitForTimeout(250); await t.shot('ajustes')
+    await page.click('.set button:text-is("Noite")'); await page.waitForTimeout(550); assert.equal((await root()).theme, 'noite')
+    await page.click('.set button:text-is("Reduzidas")'); await page.click('[aria-label="Transparência"]'); let d = await root(); assert.ok('calmo' in d && 'solido' in d)
+    await page.click('.set button:text-is("Completas")'); await page.click('.set button:text-is("Pérola")'); await page.click('[aria-label="Transparência"]'); await page.waitForTimeout(500); d = await root(); assert.ok(!('calmo' in d) && !('solido' in d) && d.theme === 'perola')
+    // sons
+    await page.click('#aj-sons'); await page.waitForTimeout(250); await t.shot('ajustes-sons')
+    assert.equal(await count(() => page.click('[aria-label="Ouvir Botões"]')), 1, 'ouvir toca uma vez só')
+    await page.selectOption('[aria-label="Som de Botões"]', 'espaco'); await page.waitForTimeout(100); assert.ok((await page.evaluate(() => window.__sons.at(-1).ms)) > 170, 'trocou o som')
+    await page.click('[aria-label="Ajustar Botões"]'); await page.locator('.tuning input').nth(1).focus(); for (let i = 0; i < 4; i++) await k.press('ArrowRight'); await page.waitForTimeout(100); assert.ok(Math.abs(await page.evaluate(() => window.__sons.at(-1).rate) - 2 ** (2 / 12)) < 0.03, 'ajustou o tom'); await t.shot('ajustes-som')
+    // trazer um som próprio e usar direto numa interação
+    const wav = Buffer.alloc(44 + 9600); wav.write('RIFF', 0); wav.writeUInt32LE(36 + 9600, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(48000, 24); wav.writeUInt32LE(96000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(9600, 40); for (let i = 0; i < 4800; i++) wav.writeInt16LE(Math.round(Math.sin(i / 8) * 9000), 44 + i * 2)
+    writeFileSync(join(dir, 'plim.wav'), wav); writeFileSync(join(dir, 'falso.mp3'), 'nada')
+    await page.setInputFiles('.set-body input[type=file]', [join(dir, 'plim.wav'), join(dir, 'falso.mp3')]); await page.waitForSelector('.toast.bad:has-text("falso")'); await page.waitForSelector('[aria-label="Ouvir plim"]')
+    const own = await page.locator('[aria-label="Som de Salvar"] option', { hasText: 'plim' }).getAttribute('value'); await page.selectOption('[aria-label="Som de Salvar"]', own); await page.waitForTimeout(150); assert.equal(await page.evaluate(() => window.__sons.at(-1).ms), 100)
+    await page.click('.kits button:has-text("Macio")'); assert.equal(await page.inputValue('[aria-label="Som de Salvar"]'), 'sobe'); await page.selectOption('[aria-label="Som de Salvar"]', own); await k.press('Escape'); await page.waitForTimeout(200)
+    // no quadro, as ações soam; com o som desligado, nada
+    await newBoard(t); assert.ok(await count(async () => { await k.press('r'); await drag(page, [500, 300], [640, 400]) }) >= 2, 'ferramenta e forma soam')
+    assert.ok(await count(async () => { await k.press('Enter'); await k.type('abc', { delay: 45 }); await k.press('Escape') }) >= 3, 'digitar soa')
+    assert.ok(await count(() => k.press('Control+z')) >= 1); await k.press('Control+y')
+    await k.press('Shift+M'); assert.equal(await count(async () => { await k.press('o'); await drag(page, [700, 300], [800, 400]); await k.press('Control+z'); await page.click('.rail .icon-btn >> nth=0') }), 0, 'desligado é silêncio')
+    // a barra ficou limpa: malha e encaixe só nas configurações e no teclado
+    assert.equal(await page.locator('.bottombar [aria-label="Malha"], .titlebar [aria-label*="noite"]').count(), 0)
+    await k.press('Control+,'); await page.click('#aj-quadro'); await page.click('.set button:text-is("Aproxima")'); await page.click('.set button:text-is("Rascunho")'); await page.waitForTimeout(250); await t.shot('ajustes-quadro'); await k.press('Escape'); await page.waitForTimeout(200)
+    const zoom = await page.textContent('.zoom'); await page.mouse.move(700, 500); await page.mouse.wheel(0, -240); await page.waitForTimeout(150); assert.notEqual(await page.textContent('.zoom'), zoom, 'a rodinha aproxima')
+    assert.deepEqual(t.errors, []); await t.quit()
+    // tudo volta igual ao reabrir, com a cena de abertura
+    t = await open(dir, '--com-abertura'); ({ page } = t); await page.waitForTimeout(500); await t.shot('abertura'); assert.equal(await page.locator('.splash').count(), 1); await page.waitForSelector('.splash', { state: 'detached' })
+    const p = await page.evaluate(() => JSON.parse(localStorage.getItem('prancheta.ajustes'))); assert.deepEqual([p.sound.on, p.sound.events.salvar.sound, p.wheel, p.finish], [false, own, 'zoom', 'rascunho'])
+    await page.click('.titlebar [aria-label="Configurações"]'); await page.click('#aj-sobre'); await page.waitForTimeout(200); await t.shot('ajustes-sobre'); await page.click('.set button:text-is("Restaurar")'); assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('prancheta.ajustes')))).wheel, 'mover')
+    assert.deepEqual(t.errors, []); await t.quit()
+  },
+  /** Quem vem da Prancheta encontra tudo no lugar. */
+  async heranca(dir) {
+    mkdirSync(rootOf(dir), { recursive: true }); const old = join(rootOf(dir), 'Da versão antiga.prancheta')
+    writeFileSync(old, JSON.stringify({ app: 'prancheta', version: 2, id: 'antigo-01', pages: [{ name: 'Página 1', elements: [{ type: 'shape', kind: 'rect', x: 0, y: 0, w: 160, h: 80, text: 'Oi' }] }] }))
+    const t = await open(dir), { page } = t, k = page.keyboard
+    await page.click('.card:has-text("Da versão antiga") .open'); await page.waitForSelector('.stage canvas'); await page.waitForTimeout(400); await k.press('o'); await drag(page, [700, 500], [800, 580]); await saved(t, dir)
+    assert.deepEqual(files(dir), [old], 'continua no mesmo arquivo'); assert.equal(JSON.parse(readFileSync(old, 'utf8')).pages[0].elements.length, 2)
+    await t.quit(); const u = await open(dir, old); await u.page.waitForSelector('.docname:has-text("Da versão antiga")'); assert.equal(await u.page.locator('.state').count(), 0, 'abre como board pelo Explorer'); assert.deepEqual(u.errors, []); await u.quit()
   },
   async icones(dir) {
     const bad = `<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24" onload="alert(1)"><style>@import url(http://x.test/a.css);.a{fill:#ff0000}</style><script>alert(2)</script><image href="http://x.test/p.png"/><foreignObject><b>oi</b></foreignObject><a xlink:href="javascript:alert(3)"><path class="a" d="M2 2h20v20H2z"/></a><path style="fill:url(http://x.test/#g)" d="M4 4h4v4z"/></svg>`

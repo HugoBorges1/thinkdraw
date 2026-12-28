@@ -2,6 +2,8 @@ import { adopt, askRename, followSelection, goHome, hasTarget, openFile, pickLin
 import { copy, copyPng, cut, paste } from './files'
 import { copyCredits, credits, saveSelection } from './icons'
 import type { ShapeKind, Style } from './core/types'
+import { flushSync } from 'react-dom'
+import { calm, prefs, setPrefs, setSound, solid, themeNow, usePrefs } from './state/prefs'
 import { isFree } from './core/layers'
 import { SHAPES } from './core/shapes'
 import {
@@ -24,19 +26,34 @@ function copyStyle() {
   toast('Estilo copiado')
 }
 
-const LAST = 'prancheta.tema'
-export function setTheme(theme: 'perola' | 'noite') { set({ theme }); localStorage.setItem(LAST, theme) }
+export const setTheme = (theme: 'perola' | 'noite') => setPrefs({ theme })
+
+/** Último ponto clicado: é de lá que o tema novo se espalha. */
+let from = { x: innerWidth / 2, y: 0 }
+/** Põe as preferências em vigor e acompanha as mudanças, feitas aqui ou no Windows. */
 export function loadPrefs() {
-  const t = localStorage.getItem(LAST)
-  set({
-    theme: t === 'noite' || t === 'planta' ? 'noite' : t ? 'perola' : matchMedia('(prefers-color-scheme: dark)').matches ? 'noite' : 'perola',
-    grid: localStorage.getItem('prancheta.malha') !== '0', snap: localStorage.getItem('prancheta.encaixe') !== '0', drawer: localStorage.getItem('prancheta.formas') === '0' ? null : 'formas',
+  const root = document.documentElement
+  const marks = () => { root.toggleAttribute('data-calmo', calm()); root.toggleAttribute('data-solido', solid()); root.toggleAttribute('data-parado', !prefs().mist) }
+  const theme = () => {
+    const next = themeNow()
+    if (next === get().theme) return
+    const swap = () => flushSync(() => set({ theme: next }))
+    if (calm() || !document.startViewTransition) { swap(); return }
+    const far = Math.hypot(Math.max(from.x, innerWidth - from.x), Math.max(from.y, innerHeight - from.y)), t = document.startViewTransition(swap)
+    void t.ready.then(() => root.animate({ clipPath: [`circle(0 at ${from.x}px ${from.y}px)`, `circle(${far}px at ${from.x}px ${from.y}px)`] }, { duration: 380, easing: 'cubic-bezier(0.77, 0, 0.175, 1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {})
+  }
+  const p = prefs()
+  set((s) => ({ theme: themeNow(), grid: p.grid, snap: p.snap, style: { ...s.style, finish: p.finish }, drawer: localStorage.getItem('prancheta.formas') === '0' ? null : 'formas' }))
+  marks()
+  usePrefs.subscribe((n, o) => {
+    marks()
+    if (n.theme !== o.theme) theme()
+    if (n.grid !== o.grid || n.snap !== o.snap) set({ grid: n.grid, snap: n.snap })
+    if (n.finish !== o.finish) set((s) => ({ style: { ...s.style, finish: n.finish } }))
   })
-  useApp.subscribe((s, p) => {
-    if (s.grid !== p.grid) localStorage.setItem('prancheta.malha', s.grid ? '1' : '0')
-    if (s.snap !== p.snap) localStorage.setItem('prancheta.encaixe', s.snap ? '1' : '0')
-    if (s.drawer !== p.drawer) localStorage.setItem('prancheta.formas', s.drawer ? '1' : '0')
-  })
+  for (const q of ['(prefers-color-scheme: dark)', '(prefers-reduced-motion: reduce)', '(prefers-reduced-transparency: reduce)']) matchMedia(q).addEventListener('change', () => { marks(); theme() })
+  addEventListener('pointerdown', (e) => { from = { x: e.clientX, y: e.clientY } }, true)
+  useApp.subscribe((s, o) => { if (s.drawer !== o.drawer) localStorage.setItem('prancheta.formas', s.drawer ? '1' : '0') })
 }
 
 const shapeKeys: Partial<Record<ShapeKind, string>> = { rect: 'R', rounded: 'U', ellipse: 'O', diamond: 'D', note: 'N', boundary: 'F', database: 'B' }
@@ -111,11 +128,13 @@ export const ACTIONS: Action[] = [
   { id: 'zoom-100', nome: 'Zoom em 100%', grupo: 'Exibir', keys: ['Ctrl+0'], run: () => zoomAt(1) },
   { id: 'zoom-mais', nome: 'Aproximar', grupo: 'Exibir', keys: ['Ctrl+=', 'Ctrl++', 'Ctrl+Shift++'], run: () => zoomAt(cameraOf(get()).z * 1.25) },
   { id: 'zoom-menos', nome: 'Afastar', grupo: 'Exibir', keys: ['Ctrl+-'], run: () => zoomAt(cameraOf(get()).z / 1.25) },
-  { id: 'malha', nome: 'Mostrar ou ocultar a malha', grupo: 'Exibir', keys: ['Shift+G'], run: () => set((s) => ({ grid: !s.grid })) },
-  { id: 'encaixe', nome: 'Ligar ou desligar o encaixe', grupo: 'Exibir', keys: ['Shift+S'], run: () => { set((s) => ({ snap: !s.snap })); toast(get().snap ? 'Encaixe ligado' : 'Encaixe desligado') } },
+  { id: 'malha', nome: 'Mostrar ou ocultar a malha', grupo: 'Exibir', keys: ['Shift+G'], run: () => setPrefs({ grid: !prefs().grid }) },
+  { id: 'encaixe', nome: 'Ligar ou desligar o encaixe', grupo: 'Exibir', keys: ['Shift+S'], run: () => { setPrefs({ snap: !prefs().snap }); toast(get().snap ? 'Encaixe ligado' : 'Encaixe desligado') } },
   { id: 'biblioteca', nome: 'Mostrar ou ocultar as formas', grupo: 'Exibir', keys: ['S'], run: () => set((s) => ({ drawer: s.drawer === 'formas' ? null : 'formas' })) },
   { id: 'tema', nome: 'Alternar entre pérola e noite', grupo: 'Exibir', keys: ['Shift+D'], run: () => setTheme(get().theme === 'perola' ? 'noite' : 'perola'), home: true },
   { id: 'comandos', nome: 'Buscar comandos e textos', grupo: 'Ajuda', keys: ['Ctrl+K', 'Ctrl+F'], run: () => set({ dialog: 'comandos' }), hidden: true, home: true },
+  { id: 'ajustes', nome: 'Configurações…', grupo: 'Ajuda', keys: ['Ctrl+,'], run: () => set({ dialog: 'ajustes' }), home: true },
+  { id: 'sons', nome: 'Ligar ou desligar os sons', grupo: 'Ajuda', keys: ['Shift+M'], run: () => { setSound({ on: !prefs().sound.on }); toast(prefs().sound.on ? 'Sons ligados' : 'Sons desligados') }, home: true },
   { id: 'atalhos', nome: 'Atalhos do teclado', grupo: 'Ajuda', keys: ['F1', '?', 'Shift+?'], run: () => set({ dialog: 'atalhos' }), home: true },
 ]
 export const act = Object.fromEntries(ACTIONS.map((a) => [a.id, a])) as Record<string, Action>

@@ -1,7 +1,7 @@
-import { Blocks, ChevronDown, ChevronLeft, Eraser, Grid3x3, Hand, Layers as LayersIcon, Magnet, Maximize, Minus, Moon, MousePointer2, MoveUpRight, Pencil, Plus, Redo2, Search, Share, Shapes, Slash, Sun, Type, Undo2, Waypoints, Workflow } from 'lucide-react'
+import { Blocks, ChevronDown, ChevronLeft, Eraser, Hand, Layers as LayersIcon, Maximize, Minus, MousePointer2, MoveUpRight, Pencil, Plus, Redo2, Search, Share, Settings2, Shapes, Slash, Type, Undo2, Waypoints, Workflow } from 'lucide-react'
 import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { BoardInfo } from '../../electron/api'
-import { act, handleKey, setTheme } from '../actions'
+import { act, handleKey } from '../actions'
 import { openBoard } from '../boards'
 import { neighbours } from '../core/graph'
 import { SHAPES } from '../core/shapes'
@@ -16,7 +16,9 @@ import { Home } from './Home'
 import { ICON_DRAG, IconPanel, WEB_DRAG } from './IconPanel'
 import { Inspector } from './Inspector'
 import { Layers } from './Layers'
+import { useLeave } from './motion'
 import { ShapePicker } from './ShapePicker'
+import { Mark, Splash } from './Splash'
 import { IconButton, Menu, ShapeIcon, Thumb, type MenuState } from './parts'
 
 const DRAG = 'application/x-prancheta-forma'
@@ -41,7 +43,8 @@ export function App() {
     <div className={`app ${view}`}>
       <TitleBar openMenu={setMenu} />
       <Safe key={view}>{view === 'home' ? <Home openMenu={setMenu} /> : <Workspace openMenu={setMenu} />}</Safe>
-      {toast && <div className={`toast ${toast.bad ? 'bad' : ''}`} role="status" key={toast.id}>{toast.text}</div>}
+      {toast && <Toast key={toast.id} text={toast.text} bad={toast.bad} />}
+      <Splash />
       {menu && <Menu menu={menu} close={closeMenu} />}
       <Safe><Dialogs /></Safe>
     </div>
@@ -63,6 +66,12 @@ class Safe extends Component<{ children: ReactNode }, { error: Error | null }> {
       </div>
     )
   }
+}
+
+function Toast({ text, bad }: { text: string; bad?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLeave(ref, { opacity: 0, transform: 'translateY(6px)' }, 160)
+  return <div ref={ref} className={`toast ${bad ? 'bad' : ''}`} role="status">{text}</div>
 }
 
 function Workspace({ openMenu }: { openMenu: (m: MenuState) => void }) {
@@ -123,25 +132,17 @@ function Workspace({ openMenu }: { openMenu: (m: MenuState) => void }) {
   )
 }
 
-/** Esquadro com uma curva à mão: o técnico e o rascunho na mesma marca. */
-export const Mark = () => (
-  <svg width="20" height="20" viewBox="0 0 22 22" fill="none" aria-hidden>
-    <path d="M3 2.5V19H19.5Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /><path d="M7 12V15H10Z" fill="currentColor" />
-    <path d="M10 5.5C12 2 14.5 3 14 5.5C13.5 8 16.5 9 19 5.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity="0.55" />
-  </svg>
-)
-
 function TitleBar({ openMenu }: { openMenu: (m: MenuState) => void }) {
-  const view = useApp((s) => s.view), theme = useApp((s) => s.theme)
-  const themes = <IconButton label={theme === 'perola' ? 'Mudar para noite' : 'Mudar para pérola'} keys="Shift+D" onClick={() => setTheme(theme === 'perola' ? 'noite' : 'perola')}>{theme === 'perola' ? <Moon size={16} /> : <Sun size={16} />}</IconButton>
-  if (view === 'home') return <header className="titlebar"><span className="brand still"><Mark />Prancheta</span><span /><span /><div className="actions">{themes}</div></header>
+  const view = useApp((s) => s.view)
+  const gear = <IconButton label="Configurações" keys="Ctrl+," onClick={act.ajustes.run}><Settings2 size={16} /></IconButton>
+  if (view === 'home') return <header className="titlebar"><span className="brand still"><Mark />ThinkDraw</span><span /><span /><div className="actions">{gear}</div></header>
   return (
     <header className="titlebar">
       <Trail openMenu={openMenu} />
       <span />
       <button type="button" className="search" onClick={act.comandos.run}><Search size={14} /><span>Buscar</span><kbd>Ctrl+K</kbd></button>
       <div className="actions">
-        {themes}
+        {gear}
         <Ties />
         <button type="button" className="primary" onClick={act.exportar.run} title="Exportar  (Ctrl+E)"><Share size={14} /><span>Exportar</span></button>
       </div>
@@ -168,6 +169,12 @@ function Trail({ openMenu }: { openMenu: (m: MenuState) => void }) {
   )
 }
 
+function Popover({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLeave(ref, { opacity: 0 }, 90)
+  return <div ref={ref} className="popover" role="dialog" aria-label={label}>{children}</div>
+}
+
 /** Boards ligados a este, em qualquer direção. */
 function Ties() {
   const lib = useApp((s) => s.lib), doc = useApp((s) => s.doc), [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null)
@@ -185,7 +192,7 @@ function Ties() {
     <div className="ties-box" ref={box}>
       <button type="button" className="soft" aria-expanded={open} onClick={() => setOpen(!open)}><Waypoints size={15} /><span>Conexões</span>{total > 0 && <b>{total}</b>}</button>
       {open && (
-        <div className="popover" role="dialog" aria-label="Conexões deste board">
+        <Popover label="Conexões deste board">
           {n.to.length > 0 && <section><h2>Daqui para</h2>{n.to.map((b) => row(b))}</section>}
           {n.from.length > 0 && <section><h2>Chegam aqui</h2>{n.from.map((b) => row(b))}</section>}
           {n.made.length > 0 && <section><h2>Ligados no mapa</h2>{n.made.map((m) => row(m.board, m.relation.text || ' '))}</section>}
@@ -194,7 +201,7 @@ function Ties() {
             <button type="button" className="soft" onClick={() => { setOpen(false); act.portal.run() }}>Colocar portal</button>
             <button type="button" className="soft" onClick={() => { setOpen(false); act.mapa.run() }}>Abrir mapa</button>
           </footer>
-        </div>
+        </Popover>
       )}
     </div>
   )
@@ -210,12 +217,12 @@ function Rail() {
       <IconButton label="Camadas" keys="C" active={drawer === 'camadas'} className="drawer-btn" onClick={act.camadas.run}><LayersIcon size={18} /></IconButton>
       <IconButton label="Diagrama por texto" keys="Ctrl+M" onClick={act.diagrama.run}><Workflow size={18} /></IconButton>
       <hr />
-      {TOOLS.slice(0, 2).map(([t, id, Icon]) => <IconButton key={t} label={act[id].nome} keys={act[id].keys![0]} active={tool === t} onClick={act[id].run}><Icon size={18} /></IconButton>)}
-      <IconButton label={SHAPES[shape].nome} active={tool === 'shape'} onClick={() => act[`forma-${shape}`].run()}><ShapeIcon kind={shape} size={22} /></IconButton>
-      {TOOLS.slice(2).map(([t, id, Icon]) => <IconButton key={t} label={act[id].nome} keys={act[id].keys![0]} active={tool === t} onClick={act[id].run}><Icon size={18} /></IconButton>)}
+      {TOOLS.slice(0, 2).map(([t, id, Icon]) => <IconButton key={t} label={act[id].nome} keys={act[id].keys![0]} active={tool === t} som="" onClick={act[id].run}><Icon size={18} /></IconButton>)}
+      <IconButton label={SHAPES[shape].nome} active={tool === 'shape'} som="" onClick={() => act[`forma-${shape}`].run()}><ShapeIcon kind={shape} size={22} /></IconButton>
+      {TOOLS.slice(2).map(([t, id, Icon]) => <IconButton key={t} label={act[id].nome} keys={act[id].keys![0]} active={tool === t} som="" onClick={act[id].run}><Icon size={18} /></IconButton>)}
       <span className="grow" />
-      <IconButton label="Desfazer" keys="Ctrl+Z" disabled={!past} onClick={act.desfazer.run}><Undo2 size={18} /></IconButton>
-      <IconButton label="Refazer" keys="Ctrl+Y" disabled={!future} onClick={act.refazer.run}><Redo2 size={18} /></IconButton>
+      <IconButton label="Desfazer" keys="Ctrl+Z" disabled={!past} som="" onClick={act.desfazer.run}><Undo2 size={18} /></IconButton>
+      <IconButton label="Refazer" keys="Ctrl+Y" disabled={!future} som="" onClick={act.refazer.run}><Redo2 size={18} /></IconButton>
     </nav>
   )
 }
@@ -257,7 +264,7 @@ function Library({ openMenu }: { openMenu: (m: MenuState) => void }) {
 }
 
 function Footer({ openMenu }: { openMenu: (m: MenuState) => void }) {
-  const pages = useApp((s) => s.pages), page = useApp((s) => s.page), z = useApp((s) => cameraOf(s).z), grid = useApp((s) => s.grid), snap = useApp((s) => s.snap)
+  const pages = useApp((s) => s.pages), page = useApp((s) => s.page), z = useApp((s) => cameraOf(s).z)
   const [naming, setNaming] = useState<string | null>(null)
   const rename = (id: string, v: string) => { setNaming(null); const n = v.trim(); if (n && n !== pages.find((p) => p.id === id)?.name) renamePage(id, n) }
   return (
@@ -281,9 +288,6 @@ function Footer({ openMenu }: { openMenu: (m: MenuState) => void }) {
         <IconButton label="Nova página" onClick={() => addPage()}><Plus size={16} /></IconButton>
       </div>
       <div className="view">
-        <IconButton label="Malha" keys="Shift+G" active={grid} onClick={act.malha.run}><Grid3x3 size={16} /></IconButton>
-        <IconButton label="Encaixe" keys="Shift+S" active={snap} onClick={act.encaixe.run}><Magnet size={16} /></IconButton>
-        <hr />
         <IconButton label="Afastar" keys="Ctrl+-" onClick={act['zoom-menos'].run}><Minus size={16} /></IconButton>
         <button type="button" className="zoom" title="Voltar a 100%  (Ctrl+0)" onClick={act['zoom-100'].run}>{Math.round(z * 100)}%</button>
         <IconButton label="Aproximar" keys="Ctrl+=" onClick={act['zoom-mais'].run}><Plus size={16} /></IconButton>

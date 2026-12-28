@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom'
 import type { BoardInfo, LibraryMeta, LibraryState, OpenedFile, Relation } from '../electron/api'
 import { bridge } from './bridge'
+import { calm } from './state/prefs'
 import { loadFont } from './fonts'
 import { setBoardCards } from './core/display'
 import { makeBoard, newPage, parseDoc, serialize, uid } from './core/model'
@@ -117,7 +118,7 @@ export function watchChanges() {
 }
 
 const outside = (path: string | null, id?: string): Current => blankDoc({ ...(id ? { id } : {}), name: docName(path), library: false, stored: true })
-export const docName = (path: string | null) => path?.split(/[\\/]/).pop()?.replace(/\.prancheta$/i, '') ?? 'Sem título'
+export const docName = (path: string | null) => path?.split(/[\\/]/).pop()?.replace(/\.(thinkdraw|prancheta)$/i, '') ?? 'Sem título'
 
 export async function saveOutside(as = false): Promise<boolean> {
   const { pages, path, doc } = get()
@@ -126,14 +127,14 @@ export async function saveOutside(as = false): Promise<boolean> {
     if (!r) return false
     // Num board, "salvar uma cópia" não muda o que está aberto.
     if (!doc.library) set({ saved: pages, path: r.path, doc: { ...doc, name: r.name } })
-    toast(doc.library ? `Cópia salva em ${r.name}` : `Salvo em ${r.name}`)
+    toast(doc.library ? `Cópia salva em ${r.name}` : `Salvo em ${r.name}`, false, 'salvar')
     return true
   } catch (e) { toast(`Não foi possível salvar. ${message(e)}`, true); return false }
 }
 export async function save() {
   if (!get().doc.library) return saveOutside()
   const ok = await flush(true)
-  if (ok) toast('Salvo')
+  if (ok) toast('Salvo', false, 'salvar')
   return ok
 }
 
@@ -167,7 +168,7 @@ function transition(fn: () => void, id?: string, fit = false) {
   flushSync(fn)
   // Só agora o quadro existe e se sabe o tamanho dele.
   if (fit) fitView(undefined, undefined, false)
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (calm()) return
   const to = place(opening ? stage() : card()), src = image ?? card()?.querySelector('img')?.src
   if (!from || !to) { document.querySelector('.app')?.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' }); return }
   const ghost = document.createElement('div')
@@ -216,7 +217,7 @@ export const goHome = () => attempt(async () => {
 })
 
 /** Caminho de um board na pasta, como o Windows o compara. */
-const pathOf = (b: BoardInfo) => [get().lib!.root.replace(/\\+$/, ''), b.folder, `${b.name}.prancheta`].filter(Boolean).join('\\').toLowerCase()
+const pathOf = (b: BoardInfo) => [get().lib!.root.replace(/\\+$/, ''), b.folder, b.file].filter(Boolean).join('\\').toLowerCase()
 
 /** Abre um arquivo. Se ele for da pasta de boards, abre como board: com conexões, mesmo id e salvamento automático. */
 async function openAny(f: OpenedFile) {

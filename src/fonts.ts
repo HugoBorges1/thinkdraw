@@ -119,7 +119,7 @@ export function watchFonts() {
   useApp.subscribe(look)
 }
 
-/** Guarda arquivos de fonte na Prancheta. Devolve os ids do que entrou. */
+/** Guarda arquivos de fonte no ThinkDraw. Devolve os ids do que entrou. */
 export async function addFonts(files: File[]): Promise<string[]> {
   const ids: string[] = [], failed: string[] = []
   for (const f of files) {

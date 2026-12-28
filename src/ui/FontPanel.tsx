@@ -51,7 +51,7 @@ export function FontPanel({ value, openMenu }: { value: string | null; openMenu:
       <header><h1>Fontes</h1><button type="button" className="icon-btn" aria-label="Fechar fontes" onClick={() => set({ fonts: false })}><X size={16} /></button></header>
       <label className="find"><Search size={15} /><input type="search" autoFocus placeholder="Buscar fonte" aria-label="Buscar fonte" value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <div className="font-list" ref={list}>
-        {own.length > 0 && <section><h2>Da Prancheta</h2>{own.map(([id, f]) => <div key={id} className="family"><button type="button" aria-pressed={value === id} onClick={() => applyStyle({ font: id })}><span>{f.nome}</span><b style={{ fontFamily: f.css }} aria-hidden>Aãg</b></button></div>)}</section>}
+        {own.length > 0 && <section><h2>Do ThinkDraw</h2>{own.map(([id, f]) => <div key={id} className="family"><button type="button" aria-pressed={value === id} onClick={() => applyStyle({ font: id })}><span>{f.nome}</span><b style={{ fontFamily: f.css }} aria-hidden>Aãg</b></button></div>)}</section>}
         {(a.length > 0 || !words.length) && <section><h2>Adicionadas por você</h2>{a.map((f) => family(f, true))}{!added.length && <p className="hint">Arraste arquivos TTF, OTF ou WOFF para cá, sem precisar instalar no Windows.</p>}</section>}
         {s.length > 0 && <section><h2>Deste computador <small>{system!.length}</small></h2>{s.map((f) => family(f))}</section>}
         {!system && <p className="hint pulse">Lendo as fontes do Windows…</p>}

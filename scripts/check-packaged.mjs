@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 
-const exe = resolve('release/win-unpacked/Prancheta.exe'), dir = mkdtempSync(join(tmpdir(), 'prancheta-')), port = 9400 + Math.floor(Math.random() * 500)
+const exe = resolve('release/win-unpacked/ThinkDraw.exe'), dir = mkdtempSync(join(tmpdir(), 'prancheta-')), port = 9400 + Math.floor(Math.random() * 500)
 const file = join(dir, 'Olá mundo.prancheta')
 writeFileSync(file, JSON.stringify({ app: 'prancheta', version: 1, pages: [{ name: 'Página 1', elements: [{ type: 'shape', kind: 'cloud', x: 300, y: 200, w: 200, h: 120, text: 'Nuvem' }] }] }))
 // Pasta de boards própria: a pasta Documentos do usuário nunca é tocada.
@@ -15,7 +15,7 @@ for (const d of ['n', 'd']) { mkdirSync(join(dir, d), { recursive: true }); writ
 const asNode = (() => { try { return execFileSync(exe, ['-e', 'console.log("NODE")', `--user-data-dir=${join(dir, 'n')}`], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, timeout: 4000 }).toString() } catch { return '' } })()
 assert.ok(!asNode.includes('NODE'), 'o executável não pode servir de Node')
 
-const app = spawn(exe, [`--user-data-dir=${join(dir, 'd')}`, `--remote-debugging-port=${port}`, file], { stdio: 'ignore' })
+const app = spawn(exe, [`--user-data-dir=${join(dir, 'd')}`, `--remote-debugging-port=${port}`, '--mute-audio', file], { stdio: 'ignore' })
 let browser
 try {
   for (let i = 0; i < 40 && !browser; i++) { await new Promise((r) => setTimeout(r, 250)); browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null) }
@@ -31,7 +31,7 @@ try {
   assert.ok(await page.evaluate(async () => (await queryLocalFonts()).length) > 20, 'fontes do Windows')
   // guardar nos boards, voltar à home e achar a miniatura
   await page.click('.docname'); await page.click('.menu button:has-text("Guardar nos meus boards")'); await page.waitForSelector('.toast:has-text("Guardado")')
-  assert.deepEqual(readdirSync(boards).filter((f) => f.endsWith('.prancheta')), ['Olá mundo.prancheta'])
+  assert.deepEqual(readdirSync(boards).filter((f) => f.endsWith('.thinkdraw')), ['Olá mundo.thinkdraw'])
   await page.keyboard.press('Control+h'); await page.waitForSelector('.card img'); await page.waitForTimeout(700)
   assert.ok(await page.evaluate(() => document.querySelector('.card img').naturalWidth) > 0, 'miniatura')
   await page.screenshot({ path: 'test-results/empacotado.png' })

@@ -14,7 +14,7 @@ const doc = (elements: unknown[] = [], extra: object = {}) => JSON.stringify({ a
 const file = (...p: string[]) => join(root, ...p)
 const json = async (...p: string[]) => JSON.parse(await readFile(file(...p), 'utf8'))
 const board = (id: string, name: string, folder = '', text = doc()) => ({ id, name, folder, text })
-const names = async (dir = '') => (await readdir(file(dir))).filter((f) => f.endsWith('.prancheta')).sort()
+const names = async (dir = '') => (await readdir(file(dir))).filter((f) => f.endsWith('.thinkdraw')).sort()
 
 beforeEach(async () => {
   base = await mkdtemp(join(tmpdir(), 'prancheta-'))
@@ -49,7 +49,7 @@ describe('leitura da pasta', () => {
     await mkdir(file('.oculta'))
     await mkdir(join(base, 'fora'))
     const text = doc([], { id: 'abcdef' })
-    for (const p of ['A.prancheta', '.x.prancheta', 'nota.txt', 'A.prancheta.12.tmp', 'Trabalho/B.prancheta', 'Trabalho/fundo/C.prancheta', '.oculta/D.prancheta', '../fora/E.prancheta']) await writeFile(file(p), text.replace('abcdef', `id-${p.replace(/\W/g, '-')}`))
+    for (const p of ['A.thinkdraw', '.x.thinkdraw', 'nota.txt', 'A.thinkdraw.12.tmp', 'Trabalho/B.thinkdraw', 'Trabalho/fundo/C.thinkdraw', '.oculta/D.thinkdraw', '../fora/E.thinkdraw']) await writeFile(file(p), text.replace('abcdef', `id-${p.replace(/\W/g, '-')}`))
     await symlink(join(base, 'fora'), file('atalho'), 'junction')
     const s = await open().state()
     expect(s.boards.map((b) => [b.folder, b.name]).sort()).toEqual([['', 'A'], ['Trabalho', 'B']])
@@ -58,13 +58,13 @@ describe('leitura da pasta', () => {
   it('resume textos, ligações, páginas e itens', async () => {
     await mkdir(root)
     const page = (elements: unknown[]) => ({ name: 'p', elements })
-    await writeFile(file('A.prancheta'), JSON.stringify({
+    await writeFile(file('A.thinkdraw'), JSON.stringify({
       app: 'prancheta', version: 2, id: 'meu-id-1',
       pages: [page([{ type: 'shape', text: 'API' }, { type: 'board', board: 'outro-1' }, { type: 'shape', text: 7, goto: 'outro-2' }]), page([{ type: 'text', text: 'fila', goto: 'outro-1' }, { type: 'board', board: 'meu-id-1' }, { type: 'shape', board: 'nao-conta' }, null])],
     }))
     const [b] = (await open().state()).boards
     expect(b).toMatchObject({ id: 'meu-id-1', pages: 2, items: 6, text: 'API fila', links: ['outro-1', 'outro-2'] })
-    const st = await lstat(file('A.prancheta'))
+    const st = await lstat(file('A.thinkdraw'))
     expect([b.created, b.modified]).toEqual([Math.round(st.birthtimeMs), Math.round(st.mtimeMs)])
   })
   it('limita o texto da busca', async () => {
@@ -73,21 +73,21 @@ describe('leitura da pasta', () => {
   })
   it('dá um id a quem não tem ou tem um inválido, sem mudar a data nem o resto', async () => {
     await mkdir(root)
-    await writeFile(file('A.prancheta'), doc([{ type: 'text', text: 'oi', extra: { fica: true } }], { futuro: 1 }))
-    await writeFile(file('B.prancheta'), doc([], { id: '../x' }))
-    await utimes(file('A.prancheta'), new Date(1e12), new Date(1e12))
+    await writeFile(file('A.thinkdraw'), doc([{ type: 'text', text: 'oi', extra: { fica: true } }], { futuro: 1 }))
+    await writeFile(file('B.thinkdraw'), doc([], { id: '../x' }))
+    await utimes(file('A.thinkdraw'), new Date(1e12), new Date(1e12))
     const s = await open().state()
     for (const b of s.boards) {
       expect(b.id).toMatch(/^[\w-]{12}$/)
-      expect((await json(`${b.name}.prancheta`)).id).toBe(b.id)
+      expect((await json(`${b.name}.thinkdraw`)).id).toBe(b.id)
     }
     expect(s.boards.find((b) => b.name === 'A')!.modified).toBe(1e12)
-    expect(await json('A.prancheta')).toMatchObject({ futuro: 1, pages: [{ elements: [{ extra: { fica: true } }] }] })
+    expect(await json('A.thinkdraw')).toMatchObject({ futuro: 1, pages: [{ elements: [{ extra: { fica: true } }] }] })
     expect((await open().state()).boards.map((b) => b.id).sort()).toEqual(s.boards.map((b) => b.id).sort())
   })
   it('não mostra nem altera o que não é da Prancheta', async () => {
     await mkdir(root)
-    const bad = { 'a.prancheta': '{ quebrado', 'b.prancheta': '{"app":"outro","pages":[]}', 'c.prancheta': '', 'd.prancheta': '{"app":"prancheta","version":9,"pages":[]}' }
+    const bad = { 'a.thinkdraw': '{ quebrado', 'b.thinkdraw': '{"app":"outro","pages":[]}', 'c.thinkdraw': '', 'd.thinkdraw': '{"app":"prancheta","version":9,"pages":[]}' }
     for (const [f, t] of Object.entries(bad)) await writeFile(file(f), t)
     const lib = open()
     expect((await lib.state()).boards).toEqual([])
@@ -100,22 +100,22 @@ describe('ids repetidos', () => {
   // Nas duas ordens alfabéticas, para a data decidir sozinha.
   it.each([['a', 'z'], ['z', 'a']])('sem histórico, a cópia mais recente ganha outro id: %s -> %s', async (original, copia) => {
     await mkdir(root)
-    await writeFile(file(`${original}.prancheta`), doc([], { id: 'original-1' }))
+    await writeFile(file(`${original}.thinkdraw`), doc([], { id: 'original-1' }))
     await wait()
-    await copyFile(file(`${original}.prancheta`), file(`${copia}.prancheta`))
+    await copyFile(file(`${original}.thinkdraw`), file(`${copia}.thinkdraw`))
     const { boards } = await open().state()
     const id = (n: string) => boards.find((b) => b.name === n)!.id
     expect(id(original)).toBe('original-1')
     expect(id(copia)).not.toBe('original-1')
-    expect((await json(`${copia}.prancheta`)).id).toBe(id(copia))
-    expect((await json(`${original}.prancheta`)).id).toBe('original-1')
+    expect((await json(`${copia}.thinkdraw`)).id).toBe(id(copia))
+    expect((await json(`${original}.thinkdraw`)).id).toBe('original-1')
   })
   it('o original mantém o id mesmo regravado depois da cópia', async () => {
     const lib = open()
     await lib.save(board('original-1', 'Original'))
     await lib.state()
     await wait()
-    await copyFile(file('Original.prancheta'), file('Copia.prancheta'))
+    await copyFile(file('Original.thinkdraw'), file('Copia.thinkdraw'))
     await wait()
     await lib.save(board('original-1', 'Original', '', doc([{ type: 'text', text: 'novo' }])))
     for (const l of [lib, open()]) {
@@ -126,7 +126,7 @@ describe('ids repetidos', () => {
   })
   it('resolve três cópias iguais', async () => {
     await mkdir(root)
-    for (const n of ['a', 'b', 'c']) await writeFile(file(`${n}.prancheta`), doc([], { id: 'mesmo-id' }))
+    for (const n of ['a', 'b', 'c']) await writeFile(file(`${n}.thinkdraw`), doc([], { id: 'mesmo-id' }))
     const { boards } = await open().state()
     expect(new Set(boards.map((b) => b.id)).size).toBe(3)
     expect(boards.filter((b) => b.id === 'mesmo-id')).toHaveLength(1)
@@ -137,7 +137,7 @@ describe('cache', () => {
   it('só relê o que mudou', async () => {
     await open().save(board('abcdef', 'A', '', doc([{ type: 'text', text: 'antes' }])))
     await open().state()
-    const cache = JSON.parse(await readFile(cacheFile, 'utf8')), path = file('A.prancheta')
+    const cache = JSON.parse(await readFile(cacheFile, 'utf8')), path = file('A.thinkdraw')
     cache[path].board.text = 'do cache'
     await writeFile(cacheFile, JSON.stringify(cache))
     expect((await open().state()).boards[0].text).toBe('do cache')
@@ -153,7 +153,7 @@ describe('cache', () => {
     await lib.state()
     await open().state()
     expect((await lstat(cacheFile)).mtimeMs).toBe(mtimeMs)
-    await rm(file('A.prancheta'))
+    await rm(file('A.thinkdraw'))
     expect((await lib.state()).boards).toEqual([])
     expect(await readFile(cacheFile, 'utf8')).toBe('{}')
   })
@@ -174,7 +174,7 @@ describe('salvar', () => {
   it('cria na coleção com o id do parâmetro e preserva o resto', async () => {
     const lib = open(), b = await lib.save(board('abcdef', 'Meu board', 'Casa', doc([{ type: 'text', text: 'oi' }], { id: 'outro-id', futuro: [1] })))
     expect(b).toMatchObject({ id: 'abcdef', name: 'Meu board', folder: 'Casa', items: 1 })
-    expect(await json('Casa', 'Meu board.prancheta')).toEqual({ app: 'prancheta', version: 1, id: 'abcdef', futuro: [1], pages: [{ name: 'Página 1', elements: [{ type: 'text', text: 'oi' }] }] })
+    expect(await json('Casa', 'Meu board.thinkdraw')).toEqual({ app: 'prancheta', version: 1, id: 'abcdef', futuro: [1], pages: [{ name: 'Página 1', elements: [{ type: 'text', text: 'oi' }] }] })
     expect((await lib.read('abcdef')).info).toEqual(b)
   })
   it('regrava no lugar atual, sem mover nem renomear', async () => {
@@ -187,7 +187,7 @@ describe('salvar', () => {
     const lib = open()
     await lib.save(board('abcdef', 'A'))
     await mkdir(file('Nova'))
-    await rename(file('A.prancheta'), file('Nova', 'B.prancheta'))
+    await rename(file('A.thinkdraw'), file('Nova', 'B.thinkdraw'))
     expect(await lib.save(board('abcdef', 'A', '', doc([{ type: 'text', text: 'v2' }])))).toMatchObject({ name: 'B', folder: 'Nova' })
     expect(await names()).toEqual([])
   })
@@ -202,7 +202,7 @@ describe('salvar', () => {
   ])('limpa o nome %j', async (name, clean) => {
     const b = await open().save(board('abcdef', name))
     expect(b.name).toBe(clean)
-    expect(await names()).toEqual([`${clean}.prancheta`])
+    expect(await names()).toEqual([`${clean}.thinkdraw`])
     expect((await readdir(base)).sort()).toEqual(['boards', 'cache.json'])
   })
   it('não sai da pasta pela coleção', async () => {
@@ -219,7 +219,7 @@ describe('salvar', () => {
   it('recusa id ou conteúdo inválido', async () => {
     const lib = open()
     for (const id of ['../../x', 'curto', '', 'x'.repeat(65)]) await expect(lib.save(board(id, 'A'))).rejects.toThrow('identificador')
-    for (const text of ['{', '[]', '{"app":"outro","pages":[]}', '{"app":"prancheta"}']) await expect(lib.save(board('abcdef', 'A', '', text))).rejects.toThrow('desenho da Prancheta')
+    for (const text of ['{', '[]', '{"app":"outro","pages":[]}', '{"app":"prancheta"}']) await expect(lib.save(board('abcdef', 'A', '', text))).rejects.toThrow('desenho do ThinkDraw')
     await expect(lib.read('../../x')).rejects.toThrow('não está mais')
     expect((await lib.state()).boards).toEqual([])
   })
@@ -231,7 +231,7 @@ describe('renomear, mover, duplicar e apagar', () => {
     await lib.save(board('board-1', 'fluxo'))
     await lib.save(board('board-2', 'Outro'))
     expect(await lib.rename('board-1', 'FLUXO')).toMatchObject({ id: 'board-1', name: 'FLUXO' })
-    expect(await names()).toEqual(['FLUXO.prancheta', 'Outro.prancheta'])
+    expect(await names()).toEqual(['FLUXO.thinkdraw', 'Outro.thinkdraw'])
     expect((await lib.rename('board-1', 'outro')).name).toBe('outro 2')
     expect((await lib.rename('board-1', 'Outro')).name).toBe('Outro 2')
     expect((await lib.rename('board-1', '../x')).name).toBe('x')
@@ -252,7 +252,7 @@ describe('renomear, mover, duplicar e apagar', () => {
     const c = await lib.duplicate('board-1')
     expect(c).toMatchObject({ name: 'A (cópia)', folder: 'Casa', text: 'oi' })
     expect(c.id).not.toBe('board-1')
-    expect((await json('Casa', 'A (cópia).prancheta')).id).toBe(c.id)
+    expect((await json('Casa', 'A (cópia).thinkdraw')).id).toBe(c.id)
     expect((await lib.duplicate('board-1')).name).toBe('A (cópia) 2')
     await lib.rename('board-1', 'n'.repeat(100))
     expect((await lib.duplicate('board-1')).name).toBe(`${'n'.repeat(92)} (cópia)`)
@@ -265,7 +265,7 @@ describe('renomear, mover, duplicar e apagar', () => {
       relations: [{ id: 'r1', a: 'board-1', b: 'board-2', text: '' }, { id: 'r2', a: 'board-2', b: 'board-3', text: 'usa' }],
     })
     await lib.trash('board-1')
-    expect(trash).toHaveBeenCalledExactlyOnceWith(file('B1.prancheta'))
+    expect(trash).toHaveBeenCalledExactlyOnceWith(file('B1.thinkdraw'))
     expect(await json('biblioteca.json')).toEqual({ favorites: ['board-2'], positions: { 'board-2': { x: 3, y: 4 } }, relations: [{ id: 'r2', a: 'board-2', b: 'board-3', text: 'usa' }] })
     await expect(lib.trash('board-1')).rejects.toThrow('não está mais')
     trash.mockRejectedValueOnce(new Error('Failed to move item'))
@@ -310,9 +310,9 @@ describe('coleções', () => {
     const lib = open()
     await lib.save(board('board-1', 'A', 'Casa'))
     await writeFile(file('Casa', 'notas.txt'), 'importante')
-    await writeFile(file('Casa', 'estranho.prancheta'), 'lixo')
+    await writeFile(file('Casa', 'estranho.thinkdraw'), 'lixo')
     await lib.folderRemove('Casa')
-    expect((await readdir(file('Casa'))).sort()).toEqual(['estranho.prancheta', 'notas.txt'])
+    expect((await readdir(file('Casa'))).sort()).toEqual(['estranho.thinkdraw', 'notas.txt'])
     expect((await lib.state()).boards[0].folder).toBe('')
   })
 })
@@ -324,11 +324,11 @@ describe('favoritos e conexões', () => {
     for (const n of [1, 2, 3]) await lib.save(board(`board-${n}`, `B${n}`))
     const all = { favorites: ['board-1', 'board-3'], positions: { 'board-1': { x: 1, y: 1 }, 'board-3': { x: 3, y: 3 } }, relations: [rel('r1', 'board-1', 'board-2'), rel('r2', 'board-2', 'board-3')] }
     await lib.saveMeta(all)
-    await rename(file('B3.prancheta'), join(base, 'B3'))
+    await rename(file('B3.thinkdraw'), join(base, 'B3'))
     const { meta } = await lib.state()
     expect(meta).toEqual({ favorites: ['board-1'], positions: { 'board-1': { x: 1, y: 1 } }, relations: [rel('r1', 'board-1', 'board-2')] })
     // O board volta antes de a interface saber: a conexão dele não pode sumir junto.
-    await rename(join(base, 'B3'), file('B3.prancheta'))
+    await rename(join(base, 'B3'), file('B3.thinkdraw'))
     await expect(lib.read('board-3')).resolves.toBeTruthy()
     await lib.saveMeta({ ...meta, relations: [] })
     expect((await lib.state()).meta).toEqual({ ...all, relations: [rel('r2', 'board-2', 'board-3')] })
@@ -402,14 +402,14 @@ describe('fila', () => {
   it('salvamentos seguidos do mesmo board não se atropelam', async () => {
     const lib = open()
     await Promise.all(Array.from({ length: 12 }, (_, i) => lib.save(board('abcdef', 'A', '', doc([{ type: 'text', text: `v${i}` }])))))
-    expect(await names()).toEqual(['A.prancheta'])
+    expect(await names()).toEqual(['A.thinkdraw'])
     expect((await lib.state()).boards).toMatchObject([{ id: 'abcdef', text: 'v11' }])
   })
   it('um erro não trava as próximas operações', async () => {
     const lib = open()
     const r = await Promise.allSettled([lib.save(board('x', 'A')), lib.rename('nao-existe', 'B'), lib.save(board('board-1', 'A')), lib.save(board('board-2', 'A'))])
     expect(r.map((x) => x.status)).toEqual(['rejected', 'rejected', 'fulfilled', 'fulfilled'])
-    expect(await names()).toEqual(['A 2.prancheta', 'A.prancheta'])
+    expect(await names()).toEqual(['A 2.thinkdraw', 'A.thinkdraw'])
   })
   it('explica erros do sistema em português', async () => {
     const lib = open()
@@ -417,5 +417,28 @@ describe('fila', () => {
     await rm(root, { recursive: true })
     await writeFile(root, 'agora é um arquivo')
     await expect(lib.state()).rejects.toThrow('Não foi possível abrir a pasta de boards')
+  })
+})
+
+describe('arquivos de quando o app se chamava Prancheta', () => {
+  const old = 'Antigo.prancheta'
+  beforeEach(async () => { await mkdir(root); await writeFile(file(old), doc([], { id: 'antigo-1' })) })
+  it('aparecem, abrem e são regravados no mesmo arquivo', async () => {
+    const lib = open(), [b] = (await lib.state()).boards
+    expect([b.id, b.name, b.file]).toEqual(['antigo-1', 'Antigo', old])
+    await lib.save(board('antigo-1', 'Antigo', '', doc([{ type: 'x' }])))
+    expect(await readdir(root)).toEqual([old])
+  })
+  it('mantêm a extensão ao renomear, mover e voltar para a raiz', async () => {
+    const lib = open()
+    expect((await lib.rename('antigo-1', 'Novo nome')).file).toBe('Novo nome.prancheta')
+    expect((await lib.move('antigo-1', 'Pasta')).file).toBe('Novo nome.prancheta')
+    await lib.folderRemove('Pasta')
+    expect(await readdir(root)).toEqual(['Novo nome.prancheta'])
+  })
+  it('não ficam com o mesmo nome de um board novo', async () => {
+    const lib = open()
+    expect((await lib.save(board('novo-01', 'Antigo'))).file).toBe('Antigo 2.thinkdraw')
+    expect((await lib.duplicate('antigo-1')).file).toBe('Antigo (cópia).thinkdraw')
   })
 })

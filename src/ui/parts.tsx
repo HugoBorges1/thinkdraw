@@ -7,7 +7,9 @@ import { shapeGeo, SHAPES } from '../core/shapes'
 import { toSvg } from '../core/svg'
 import { TEMPLATES, type Template } from '../core/templates'
 import type { ShapeKind } from '../core/types'
+import { som } from '../sound/engine'
 import { useApp } from '../state/store'
+import { useLeave } from './motion'
 
 export const keyLabel = (k: string) => k.replace('Delete', 'Del')
 
@@ -27,11 +29,11 @@ export function ShapeIcon({ kind, size = 28 }: { kind: ShapeKind; size?: number 
   )
 }
 
-export function IconButton({ label, keys, active, disabled, onClick, children, className = '' }: {
-  label: string; keys?: string; active?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode; className?: string
+export function IconButton({ label, keys, active, disabled, onClick, children, className = '', som: own }: {
+  label: string; keys?: string; active?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode; className?: string; /** Som próprio; vazio cala o clique. */ som?: string
 }) {
   return (
-    <button type="button" className={`icon-btn ${className}`} aria-label={label} aria-pressed={active} title={keys ? `${label}  (${keyLabel(keys)})` : label} disabled={disabled} onClick={onClick}>
+    <button type="button" data-som={own} className={`icon-btn ${className}`} aria-label={label} aria-pressed={active} title={keys ? `${label}  (${keyLabel(keys)})` : label} disabled={disabled} onClick={onClick}>
       {children}
     </button>
   )
@@ -42,6 +44,8 @@ export interface MenuState { x: number; y: number; items: (string | null)[]; up?
 /** Menu de comandos. `null` separa grupos. */
 export function Menu({ menu, close }: { menu: MenuState; close: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
+  useLeave(ref, { opacity: 0 }, 90)
+  useEffect(() => som('menu'), [menu])
   useEffect(() => {
     const el = ref.current!, r = el.getBoundingClientRect()
     el.style.left = `${Math.max(8, Math.min(menu.x, innerWidth - r.width - 8))}px`
@@ -62,7 +66,7 @@ export function Menu({ menu, close }: { menu: MenuState; close: () => void }) {
   }
   const go = (run: () => void) => { close(); run() }
   return (
-    <div ref={ref} className="menu" role="menu" onKeyDown={keys} style={{ left: menu.x, top: menu.y }}>
+    <div ref={ref} className="menu" role="menu" onKeyDown={keys} style={{ left: menu.x, top: menu.y, transformOrigin: menu.up ? '0 100%' : '0 0' }}>
       {menu.items.map((id, i) => {
         if (!id) return <hr key={i} />
         const a: Action = act[id]

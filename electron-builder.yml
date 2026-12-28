@@ -1,5 +1,6 @@
+# O id é o do nome antigo de propósito: assim o instalador atualiza a versão anterior em vez de criar um segundo app.
 appId: io.github.hugoborges1.prancheta
-productName: Prancheta
+productName: ThinkDraw
 copyright: Copyright (c) 2026 Hugo Borges
 directories:
   output: release
@@ -34,9 +35,13 @@ win:
     - target: portable
       arch: [x64]
 fileAssociations:
+  - ext: thinkdraw
+    name: Board do ThinkDraw
+    description: Board do ThinkDraw
+    icon: build/icon.ico
   - ext: prancheta
-    name: Desenho da Prancheta
-    description: Desenho da Prancheta
+    name: Board do ThinkDraw (nome antigo)
+    description: Board do ThinkDraw
     icon: build/icon.ico
 nsis:
   oneClick: false
@@ -44,9 +49,9 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Prancheta
+  shortcutName: ThinkDraw
   language: "1046"
   installerLanguages: [pt_BR]
-  artifactName: Prancheta-Instalador-${version}.${ext}
+  artifactName: ThinkDraw-Instalador-${version}.${ext}
 portable:
-  artifactName: Prancheta-Portatil-${version}.${ext}
+  artifactName: ThinkDraw-Portatil-${version}.${ext}

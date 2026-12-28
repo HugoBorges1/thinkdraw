@@ -13,10 +13,10 @@ function visit(name, from) {
   for (const d of Object.keys(p.dependencies ?? {})) visit(d, dir)
 }
 roots.forEach((r) => visit(r, '.'))
-seen.set('bitsumishi', `Bitsumishi, fonte de Levi (2001)\nUso gratuito em projetos NÃO COMERCIAIS. Não faz parte da licença MIT da Prancheta.\n\n${readFileSync('src/assets/bitsumishi/readme.txt', 'latin1').trim()}`)
+seen.set('bitsumishi', `Bitsumishi, fonte de Levi (2001)\nUso gratuito em projetos NÃO COMERCIAIS. Não faz parte da licença MIT do ThinkDraw.\n\n${readFileSync('src/assets/bitsumishi/readme.txt', 'latin1').trim()}`)
 const titan = 'src/assets/titan-stele'
-if (readdirSync(titan).some((f) => f.endsWith('.otf'))) seen.set('titan-stele', `Titan Stele, fonte da interface\nNão faz parte da licença MIT da Prancheta.\n\n${readFileSync(`${titan}/license.txt`, 'utf8').trim()}`)
+if (readdirSync(titan).some((f) => f.endsWith('.otf'))) seen.set('titan-stele', `Titan Stele, fonte da interface\nNão faz parte da licença MIT do ThinkDraw.\n\n${readFileSync(`${titan}/license.txt`, 'utf8').trim()}`)
 else console.warn('AVISO: sem a Titan Stele, a interface vai sair em Barlow. Veja src/assets/titan-stele/LEIA-ME.md')
 mkdirSync('dist', { recursive: true })
-writeFileSync('dist/LICENCAS-DE-TERCEIROS.txt', `A Prancheta usa as bibliotecas e fontes abaixo.\n\n${[...seen.values()].join(`\n\n${'-'.repeat(70)}\n\n`)}\n`)
+writeFileSync('dist/LICENCAS-DE-TERCEIROS.txt', `O ThinkDraw usa as bibliotecas e fontes abaixo.\n\n${[...seen.values()].join(`\n\n${'-'.repeat(70)}\n\n`)}\n`)
 console.log(`${seen.size} licenças reunidas`)

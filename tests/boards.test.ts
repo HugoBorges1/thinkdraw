@@ -9,7 +9,7 @@ import { iconUri, toSvg } from '../src/core/svg'
 import { addAccents, readFont, setTitleFont, textPath, writeFont } from '../src/core/ttf'
 import type { ShapeEl } from '../src/core/types'
 
-const info = (id: string, links: string[] = []): BoardInfo => ({ id, name: id, folder: '', created: 0, modified: 0, pages: 1, items: 0, text: '', links })
+const info = (id: string, links: string[] = []): BoardInfo => ({ id, name: id, file: `${id}.thinkdraw`, folder: '', created: 0, modified: 0, pages: 1, items: 0, text: '', links })
 const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="currentColor" d="M0 0h24v24H0z"/></svg>'
 
 describe('conexões entre boards', () => {

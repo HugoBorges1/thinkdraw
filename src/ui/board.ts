@@ -1,9 +1,11 @@
 import { center, clamp, contains, corners, dist, distToSegment, inflate, inRect, intersects, rectOf, rotate, union } from '../core/geometry'
 import { clone, fit, makeLink, makeShape, makeText, newSeed, translate, uid } from '../core/model'
-import { drawScene, setImageListener } from '../core/paint'
+import { drawElement, drawScene, setImageListener } from '../core/paint'
 import { FONTS, PAPER } from '../core/palette'
 import { anchorPoint, boxBounds, isBox, labelBelow, outlineOf, Scene, sidePoint } from '../core/scene'
 import { isFree } from '../core/layers'
+import { som } from '../sound/engine'
+import { calm, prefs } from '../state/prefs'
 import type { Dir } from '../core/router'
 import { VEC } from '../core/router'
 import { boardCard } from '../core/display'
@@ -11,7 +13,7 @@ import { openBoard, targetOf } from '../boards'
 import type { BoxEl, DrawEl, El, End, LinkEl, Pt, Rect, ShapeEl, ShapeKind, TextEl } from '../core/types'
 import {
   beginGesture, camera, cameraOf, cancelGesture, change, elements, elementsOf, endGesture, ensureLayer, get, insert, movers, remove, selected, set, setCamera,
-  toWorld, useApp, viewport, withGroups, zoomAt,
+  toWorld, useApp, viewport, withGroups, zoomAt, type State,
 } from '../state/store'
 
 type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
@@ -74,7 +76,7 @@ export class Board {
     on(window, 'blur', () => { this.space = false })
     const ro = new ResizeObserver(() => this.resize())
     ro.observe(root)
-    this.off.push(() => ro.disconnect(), useApp.subscribe(() => { this.draw(); this.cursor() }))
+    this.off.push(() => ro.disconnect(), useApp.subscribe((s, p) => { if (s.pages !== p.pages) this.follow(s, p); this.draw(); this.cursor() }))
     setImageListener(() => this.draw())
     this.resize()
   }
@@ -87,6 +89,27 @@ export class Board {
     Object.assign(viewport, { x: r.left, y: r.top, w: r.width, h: r.height })
     for (const c of [this.base, this.top]) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d) }
     this.paint()
+  }
+
+  /** Quem acabou de nascer cresce um pouco até o tamanho; quem saiu se apaga. Só no quadro: nada disso vai para o arquivo. */
+  private born = new Map<string, number>()
+  private gone: { list: El[]; all: readonly El[]; t: number } | null = null
+  private follow(s: State, p: State) {
+    // Trocar de board ou de página não é criar; e, no meio de um arraste, a forma já está na mão.
+    if (s.page !== p.page || s.doc.id !== p.doc.id || this.mode || calm()) return
+    const now = elementsOf(s), before = elementsOf(p)
+    if (now === before || now.length === before.length) return
+    const had = new Set(before.map((e) => e.id)), has = new Set(now.map((e) => e.id)), t = performance.now()
+    const fresh = now.filter((e) => !had.has(e.id)), left = before.filter((e) => !has.has(e.id) && !e.off)
+    if (fresh.length < 300) for (const e of fresh) this.born.set(e.id, t)
+    if (left.length && left.length < 300) this.gone = { list: left, all: before, t }
+  }
+  private pose = (e: El) => {
+    const t = this.born.get(e.id)
+    if (t === undefined) return null
+    const k = Math.min(1, (performance.now() - t) / 190), out = 1 - (1 - k) ** 4
+    if (k >= 1) this.born.delete(e.id)
+    return { alpha: Math.min(1, out * 1.4), scale: 0.94 + 0.06 * out }
   }
 
   // ---- Desenho -------------------------------------------------------------
@@ -107,7 +130,13 @@ export class Board {
     // O texto em edição aparece no campo de digitação; o resto da forma continua desenhado.
     const shown = editing && 'text' in editing
       ? list.map((e) => (e === editing ? this.blank(editing) : e)) : list
-    drawScene(ctx, shown, s.theme, view, this.mode?.k === 'erase' ? this.mode.ids : undefined, editing?.type === 'text' ? editing.id : null)
+    drawScene(ctx, shown, s.theme, view, this.mode?.k === 'erase' ? this.mode.ids : undefined, editing?.type === 'text' ? editing.id : null, this.born.size ? this.pose : undefined)
+    if (this.gone) {
+      const k = (performance.now() - this.gone.t) / 130, old = Scene.of(this.gone.all)
+      if (k < 1) for (const e of this.gone.list) drawElement(ctx, e, old, s.theme, 1 - k, e.type === 'link' ? 1 : 1 - 0.04 * k)
+      else this.gone = null
+    }
+    if (this.born.size || this.gone) this.draw()
     this.paintTop()
   }
 
@@ -363,6 +392,14 @@ export class Board {
     return out
   }
 
+  /** Um tique quando a forma passa a se alinhar com outra. */
+  private aligned = ''
+  private tick() {
+    const now = this.guides.map((g) => (g.a.x === g.b.x ? `x${Math.round(g.a.x)}` : `y${Math.round(g.a.y)}`)).join()
+    if (now && now !== this.aligned) som('encaixe')
+    this.aligned = now
+  }
+
   private endAt(p: Pt, e: PointerEvent, not?: string): End {
     this.bind = null
     if (e.ctrlKey) return p
@@ -486,6 +523,7 @@ export class Board {
     const ids = movers(get().selection), start = new Map(list.filter((x) => ids.has(x.id)).map((x) => [x.id, x]))
     const boxes = [...start.values()].filter(isBox)
     beginGesture()
+    if (hit && !s.selection.includes(hit.id)) som('selecionar')
     this.start(e, { k: 'move', from: p, start, box: union((boxes.length ? boxes : [...start.values()]).map((x) => scene.bounds(x))), moved: false, click, copied: false })
   }
 
@@ -541,6 +579,7 @@ export class Board {
         let dx = p.x - m.from.x, dy = p.y - m.from.y
         if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0 }
         const s = this.snapBox({ ...m.box, x: m.box.x + dx, y: m.box.y + dy }, new Set(m.start.keys()), e)
+        this.tick()
         if (!(e.shiftKey && !dx)) dx += s.x
         if (!(e.shiftKey && !dy)) dy += s.y
         const moved = new Set(m.start.keys())
@@ -594,6 +633,8 @@ export class Board {
           const q = toWorld(this.local(c))
           m.pts.push([q.x, q.y, c.pointerType === 'pen' ? c.pressure : 0.5])
         }
+        // O grafite só soa enquanto anda.
+        if (Math.hypot(e.movementX, e.movementY) > 1.5) som('riscar')
         if (e.shiftKey) m.pts = [m.pts[0], m.pts[m.pts.length - 1]]
         const r = rectOf(m.pts.map(([x, y]) => ({ x, y }))), w = Math.max(1, r.w), h = Math.max(1, r.h)
         this.live([m.id], (x) => ({ ...x, x: r.x, y: r.y, w, h, bw: w, bh: h, pts: m.pts.map(([a, b, c]) => [a - r.x, b - r.y, c]) } as El))
@@ -662,6 +703,7 @@ export class Board {
     switch (m.k) {
       case 'move':
         endGesture()
+        if (m.moved) som('soltar')
         if (!m.moved && m.click) set({ selection: withGroups([m.click]) })
         break
       case 'resize': {
@@ -677,6 +719,7 @@ export class Board {
         const tiny = el.w * z < 6 && el.h * z < 6
         this.live([m.id], (x) => fit(tiny ? { ...m.base, x: m.from.x - m.base.w / 2, y: m.from.y - m.base.h / 2 } : (x as ShapeEl)))
         done({ selection: [m.id] })
+        som('criar')
         break
       }
       case 'link': {
@@ -688,6 +731,7 @@ export class Board {
           else if (m.dot) this.sprout(m.dot.el.id, m.dot.dir)
           break
         }
+        som('conectar')
         if (m.fresh) done({ selection: [l.id] })
         else endGesture()
         break
@@ -733,7 +777,7 @@ export class Board {
   private wheel = (e: WheelEvent) => {
     e.preventDefault()
     const c = camera(), unit = e.deltaMode === 1 ? 32 : 1
-    if (e.ctrlKey || e.metaKey) { zoomAt(c.z * Math.exp(-clamp(e.deltaY * unit, -120, 120) * 0.0022), this.local(e)); return }
+    if ((e.ctrlKey || e.metaKey) !== (prefs().wheel === 'zoom' && !e.shiftKey)) { zoomAt(c.z * Math.exp(-clamp(e.deltaY * unit, -120, 120) * 0.0022), this.local(e)); return }
     const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX, dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY
     setCamera({ ...c, x: c.x + (dx * unit) / c.z, y: c.y + (dy * unit) / c.z })
   }
@@ -789,6 +833,7 @@ export class Board {
     const next = this.freeSpot(el, dir, kind ? this.variant(el, kind) : ({ ...el, id: uid(), seed: newSeed(), text: '', group: undefined, goto: undefined } as BoxEl))
     const l = this.newLink({ x: el.x, y: el.y, id }, { x: next.x, y: next.y, id: next.id })
     // As tabelas já vêm com um texto de exemplo, que fica selecionado para trocar.
+    som('conectar')
     change((els) => [...els, l, next], { selection: [next.id], editing: next.id })
   }
 

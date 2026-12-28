@@ -8,8 +8,12 @@ import type { AddedFont, Api, OpenedFile } from './api'
 import { createIconify } from './iconify'
 import { openLibrary, writeSafe } from './library'
 
-const EXT = 'prancheta'
-const FILTER = [{ name: 'Desenho da Prancheta', extensions: [EXT] }]
+const EXT = 'thinkdraw'
+/** Extensão antiga, de quando o app se chamava Prancheta. */
+const OLD = 'prancheta'
+const isBoard = (path: string) => [EXT, OLD].includes(extname(path).slice(1).toLowerCase())
+const titleOf = (path: string) => (isBoard(path) ? basename(path, extname(path)) : basename(path))
+const FILTER = [{ name: 'Board do ThinkDraw', extensions: [EXT, OLD] }]
 const FORMAT = 'web application/x-prancheta'
 const ID = /^[\w-]{6,64}$/
 const FONT_LIST: string[] = ['local-fonts']
@@ -31,11 +35,17 @@ let ready = false
 const granted = new Set<string>()
 let pending: string | null = fileArg(process.argv)
 
+app.setName('ThinkDraw')
+// As preferências, os recentes e a pasta escolhida moram na pasta de dados: o nome novo não pode deixá-los para trás.
+if (!app.commandLine.hasSwitch('user-data-dir')) {
+  const old = join(app.getPath('appData'), 'Prancheta')
+  app.setPath('userData', existsSync(join(old, 'Local State')) ? old : join(app.getPath('appData'), 'ThinkDraw'))
+}
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 if (!app.requestSingleInstanceLock()) app.exit(0)
 
 function fileArg(argv: string[]): string | null {
-  const f = argv.slice(1).find((a) => !a.startsWith('-') && extname(a).toLowerCase() === '.' + EXT)
+  const f = argv.slice(1).find((a) => !a.startsWith('-') && isBoard(a))
   return f ? resolve(f) : null
 }
 
@@ -49,7 +59,9 @@ const thumbs = () => data('miniaturas')
 const THUMB = /^([\w-]{6,64})-(perola|noite)\.png$/
 async function lib(): Promise<Library> {
   if (library) return library
-  root = join(app.getPath('documents'), 'Prancheta')
+  // Quem já usava o app continua com a pasta de sempre.
+  const old = join(app.getPath('documents'), 'Prancheta')
+  root = existsSync(old) ? old : join(app.getPath('documents'), 'ThinkDraw')
   try {
     const c = JSON.parse(await readFile(data('config.json'), 'utf8'))
     if (typeof c.root === 'string' && isAbsolute(c.root)) root = c.root
@@ -72,7 +84,7 @@ async function readDoc(path: string): Promise<OpenedFile> {
   const text = await readFile(path, 'utf8')
   granted.add(path)
   await remember(path)
-  return { path, name: basename(path, '.' + EXT), text }
+  return { path, name: titleOf(path), text }
 }
 
 async function recents(): Promise<string[]> {
@@ -102,14 +114,14 @@ function createWindow() {
   let chrome = CHROME.perola
   try { if (JSON.parse(readFileSync(data(THEME), 'utf8')).theme === 'noite') chrome = CHROME.noite } catch { /* tema claro */ }
   win = new BrowserWindow({
-    x: b.x, y: b.y, width: b.width, height: b.height, minWidth: 860, minHeight: 560, show: false, title: 'Prancheta', backgroundColor: chrome.color,
+    x: b.x, y: b.y, width: b.width, height: b.height, minWidth: 860, minHeight: 560, show: false, title: 'ThinkDraw', backgroundColor: chrome.color,
     titleBarStyle: 'hidden', titleBarOverlay: { ...chrome, height: 43 }, icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.ico'),
-    webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+    webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, autoplayPolicy: 'no-user-gesture-required' },
   })
   if (b.max) win.maximize()
   win.once('ready-to-show', () => win?.show())
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://github.com/HugoBorges1/prancheta')) void shell.openExternal(url)
+    if (url.startsWith('https://github.com/HugoBorges1/thinkdraw')) void shell.openExternal(url)
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (e) => e.preventDefault())
@@ -133,7 +145,7 @@ function createWindow() {
 
 async function ask(name: string): Promise<'save' | 'discard' | 'cancel'> {
   const { response } = await dialog.showMessageBox(win!, {
-    type: 'question', title: 'Prancheta', message: `Salvar as alterações em “${name}”?`, detail: 'Se não salvar, o que você mudou será perdido.',
+    type: 'question', title: 'ThinkDraw', message: `Salvar as alterações em “${name}”?`, detail: 'Se não salvar, o que você mudou será perdido.',
     buttons: ['Salvar', 'Não salvar', 'Cancelar'], defaultId: 0, cancelId: 2, noLink: true,
   })
   return (['save', 'discard', 'cancel'] as const)[response]
@@ -143,7 +155,7 @@ const safeName = (s: string) => s.replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').trim().
 async function askSave(name: string, ext: string, filters: Electron.FileFilter[]): Promise<string | null> {
   const r = await dialog.showSaveDialog(win!, { defaultPath: `${safeName(name)}.${ext}`, filters })
   if (r.canceled || !r.filePath) return null
-  return extname(r.filePath).toLowerCase() === '.' + ext ? r.filePath : `${r.filePath}.${ext}`
+  return extname(r.filePath).toLowerCase() === '.' + ext || (ext === EXT && isBoard(r.filePath)) ? r.filePath : `${r.filePath}.${ext}`
 }
 
 const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | 'onSaveAndClose'>]: Api[K] } = {
@@ -157,7 +169,7 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
       }
     } catch { /* sem rascunho para recuperar */ }
     if (pending) {
-      try { file = await readDoc(pending) } catch (e) { dialog.showErrorBox('Prancheta', `Não foi possível abrir ${pending}.\n${(e as Error).message}`) }
+      try { file = await readDoc(pending) } catch (e) { dialog.showErrorBox('ThinkDraw', `Não foi possível abrir ${pending}.\n${(e as Error).message}`) }
       pending = null
     }
     ready = true
@@ -242,14 +254,14 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
     }
   },
   // Os da pasta de boards já aparecem na home.
-  async recents() { await lib(); return (await recents()).filter((p) => !p.toLowerCase().startsWith(root.toLowerCase().replace(/\\+$/, '') + sep)).map((path) => ({ path, name: basename(path, '.' + EXT) })) },
+  async recents() { await lib(); return (await recents()).filter((p) => !p.toLowerCase().startsWith(root.toLowerCase().replace(/\\+$/, '') + sep)).map((path) => ({ path, name: titleOf(path) })) },
   async save(path, name, text) {
     const target = path && granted.has(path) ? path : await askSave(name, EXT, FILTER)
     if (!target) return null
     await writeSafe(target, text)
     granted.add(target)
     await remember(target)
-    return { path: target, name: basename(target, '.' + EXT) }
+    return { path: target, name: titleOf(target) }
   },
   async exportFile(name, ext, content) {
     if (ext !== 'png' && ext !== 'svg') throw new Error('Formato desconhecido.')
@@ -274,7 +286,7 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
     }
     return target
   },
-  async reveal(path) { if (['.png', '.svg', '.pdf', '.' + EXT].includes(extname(path).toLowerCase())) shell.showItemInFolder(path) },
+  async reveal(path) { if (['.png', '.svg', '.pdf'].includes(extname(path).toLowerCase()) || isBoard(path)) shell.showItemInFolder(path) },
   confirmDiscard: (name) => ask(name),
   async copy({ elements, text }) {
     await clipboard.write([new ClipboardItem({ 'text/plain': text || ' ', [FORMAT]: elements })])
@@ -310,7 +322,7 @@ ipcMain.on('status', (e, s: { title: string; dirty: boolean; auto: boolean; them
   dirty = s.dirty
   auto = s.auto
   title = s.title
-  win.setTitle(`${s.dirty ? '• ' : ''}${s.title} - Prancheta`)
+  win.setTitle(`${s.dirty ? '• ' : ''}${s.title} - ThinkDraw`)
   const theme = s.theme === 'noite' ? 'noite' : 'perola'
   if (theme === shown) return
   shown = theme
@@ -325,7 +337,7 @@ app.on('second-instance', (_e, argv) => {
   if (win) { if (win.isMinimized()) win.restore(); win.focus() }
   if (!f) return
   if (!ready) { pending = f; return }
-  readDoc(f).then((d) => win?.webContents.send('openFile', d)).catch((err) => dialog.showErrorBox('Prancheta', err.message))
+  readDoc(f).then((d) => win?.webContents.send('openFile', d)).catch((err) => dialog.showErrorBox('ThinkDraw', err.message))
 })
 app.on('window-all-closed', () => app.quit())
 

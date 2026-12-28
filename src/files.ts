@@ -57,11 +57,11 @@ export const paste = (at?: Pt) => attempt(async () => {
 
 export const dropFiles = (files: File[], at: Pt) => attempt(async () => {
   for (const f of files) {
-    if (/\.prancheta$/i.test(f.name)) {
-      await adoptPages(f.name.replace(/\.prancheta$/i, ''), parseDoc(await f.text()).pages)
+    if (/\.(thinkdraw|prancheta)$/i.test(f.name)) {
+      await adoptPages(f.name.replace(/\.(thinkdraw|prancheta)$/i, ''), parseDoc(await f.text()).pages)
       return
     }
-    if (!/^image\/(png|jpeg|gif|webp|svg\+xml)$/.test(f.type)) { toast(`${f.name}: só dá para soltar imagens e desenhos da Prancheta.`, true); continue }
+    if (!/^image\/(png|jpeg|gif|webp|svg\+xml)$/.test(f.type)) { toast(`${f.name}: só dá para soltar imagens e boards do ThinkDraw.`, true); continue }
     const src = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = no; r.readAsDataURL(f) })
     await addImage(src, at)
     at = { x: at.x + 30, y: at.y + 30 }
@@ -99,7 +99,7 @@ export async function exportDrawing(o: ExportOptions): Promise<boolean> {
       const { svg, w, h } = toSvg(list, { theme: o.theme, background: o.background, css: fonts.css, inline: await inlineImages(list, o.theme) })
       path = o.format === 'svg' ? await bridge.exportFile(name, 'svg', svg) : await bridge.exportPdf(name, svg, w, h)
     }
-    if (path) { toast(missing.length ? `Exportado. ${missing.join(', ')}: ${missing.length > 1 ? 'estas fontes não podem' : 'esta fonte não pode'} ir dentro do SVG e só ${missing.length > 1 ? 'aparecem' : 'aparece'} onde ${missing.length > 1 ? 'estiverem instaladas' : 'estiver instalada'}.` : 'Exportado'); void bridge.reveal(path) }
+    if (path) { toast(missing.length ? `Exportado. ${missing.join(', ')}: ${missing.length > 1 ? 'estas fontes não podem' : 'esta fonte não pode'} ir dentro do SVG e só ${missing.length > 1 ? 'aparecem' : 'aparece'} onde ${missing.length > 1 ? 'estiverem instaladas' : 'estiver instalada'}.` : 'Exportado', false, 'exportar'); void bridge.reveal(path) }
     return !!path
   } catch (e) { toast(`Não foi possível exportar. ${message(e)}`, true); return false }
 }

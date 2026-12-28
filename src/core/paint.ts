@@ -64,24 +64,26 @@ function drawPrim(ctx: CanvasRenderingContext2D, p: Prim, theme: Theme) {
   if (p.hole) ctx.restore()
 }
 
-export function drawElement(ctx: CanvasRenderingContext2D, e: El, scene: Scene, theme: Theme, alpha = 1) {
+export function drawElement(ctx: CanvasRenderingContext2D, e: El, scene: Scene, theme: Theme, alpha = 1, scale = 1) {
   ctx.save()
   ctx.globalAlpha = e.opacity * alpha
   if (e.type !== 'link') {
     ctx.translate(e.x, e.y)
     if (e.angle) { ctx.translate(e.w / 2, e.h / 2); ctx.rotate(e.angle); ctx.translate(-e.w / 2, -e.h / 2) }
+    if (scale !== 1) { ctx.translate(e.w / 2, e.h / 2); ctx.scale(scale, scale); ctx.translate(-e.w / 2, -e.h / 2) }
   }
   for (const p of primsOf(e, scene)) drawPrim(ctx, p, theme)
   ctx.restore()
 }
 
-export function drawScene(ctx: CanvasRenderingContext2D, elements: readonly El[], theme: Theme, view?: Rect, fade?: Set<string>, skip?: string | null) {
+export function drawScene(ctx: CanvasRenderingContext2D, elements: readonly El[], theme: Theme, view?: Rect, fade?: Set<string>, skip?: string | null, pose?: (e: El) => { alpha: number; scale: number } | null) {
   const scene = Scene.of(elements)
   ctx.lineCap = ctx.lineJoin = 'round'
   for (const e of elements) {
     if (e.off || e.id === skip) continue
     if (view && !intersects(scene.visual(e), view)) continue
-    drawElement(ctx, e, scene, theme, fade?.has(e.id) ? 0.2 : 1)
+    const p = pose?.(e)
+    drawElement(ctx, e, scene, theme, (fade?.has(e.id) ? 0.2 : 1) * (p?.alpha ?? 1), p?.scale)
   }
 }
 

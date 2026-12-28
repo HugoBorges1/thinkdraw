@@ -1,12 +1,13 @@
-import { ArrowDownUp, ChevronDown, FolderOpen, Folder, FolderPlus, LayoutGrid, Plus, Search, Star, Waypoints } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ArrowDownUp, ChevronDown, Folder, FolderPlus, LayoutGrid, Plus, Search, Star, Waypoints } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BoardInfo } from '../../electron/api'
 import { act } from '../actions'
-import { askRename, attempt, chooseRoot, createFolder, duplicateBoard, moveBoard, newBoard, openBoard, openRecent, pickRelation, removeFolder, renameFolder, retryLibrary, toggleFavorite, trashBoard } from '../boards'
+import { askRename, chooseRoot, createFolder, duplicateBoard, moveBoard, newBoard, openBoard, openRecent, pickRelation, removeFolder, renameFolder, retryLibrary, toggleFavorite, trashBoard } from '../boards'
 import { bridge } from '../bridge'
 import { neighbours } from '../core/graph'
 import { set, useApp, type HomeView } from '../state/store'
 import { BoardMap } from './BoardMap'
+import { useFlip } from './motion'
 import { Templates, Thumb, type MenuState } from './parts'
 
 const DRAG = 'application/x-prancheta-board'
@@ -48,6 +49,8 @@ export function Home({ openMenu }: { openMenu: (m: MenuState) => void }) {
       .filter((b) => { const t = plain(`${b.name} ${b.folder} ${b.text}`); return words.every((w) => t.includes(w)) })
       .sort((a, b) => (home.sort === 'nome' ? a.name.localeCompare(b.name, 'pt-BR', { numeric: true }) : home.sort === 'criado' ? b.created - a.created : b.modified - a.modified))
   }, [boards, home, meta])
+  const cards = useRef<HTMLDivElement>(null)
+  useFlip(cards, `${home.tab}|${home.folder}|${list.map((b) => b.id).join()}`)
   if (!lib) return (
     <div className="home"><Moon />
       {libError && (
@@ -87,9 +90,6 @@ export function Home({ openMenu }: { openMenu: (m: MenuState) => void }) {
           ))}
           {!folders.length && <p className="hint">Crie uma coleção e arraste boards para ela.</p>}
         </div>
-        <button type="button" className="root" title={lib.root} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openMenu({ x: r.left, y: r.top - 4, up: true, items: [], extra: [{ nome: 'Abrir a pasta', run: () => void attempt(() => bridge.openRoot()) }, { nome: 'Usar outra pasta…', run: () => void chooseRoot() }] }) }}>
-          <FolderOpen size={15} /><span>{lib.root}</span>
-        </button>
       </nav>
 
       <section className="shelf">
@@ -107,11 +107,11 @@ export function Home({ openMenu }: { openMenu: (m: MenuState) => void }) {
         {home.tab === 'mapa' ? <BoardMap boards={list} all={boards} openMenu={openMenu} /> : (
           <div className="shelf-scroll">
             {list.length > 0 && (
-              <div className="cards">
+              <div className="cards" ref={cards}>
                 {list.map((b) => {
                   const fav = meta!.favorites.includes(b.id), n = neighbours(b.id, boards, meta!.relations), links = new Set([...n.to, ...n.from, ...n.made.map((m) => m.board)].map((x) => x.id)).size
                   return (
-                    <article key={b.id} className="card" draggable onDragStart={(e) => { e.dataTransfer.setData(DRAG, b.id); e.dataTransfer.effectAllowed = 'move' }}
+                    <article key={b.id} data-flip={b.id} className="card" draggable onDragStart={(e) => { e.dataTransfer.setData(DRAG, b.id); e.dataTransfer.effectAllowed = 'move' }}
                       onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`); e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`) }}
                       onContextMenu={(e) => { e.preventDefault(); openMenu({ x: e.clientX, y: e.clientY, items: [], extra: boardMenu(b, folders, fav) }) }}>
                       <button type="button" className="open" aria-label={`Abrir ${b.name}`} onClick={() => void openBoard(b.id)}>

@@ -1,8 +1,10 @@
-# Prancheta
+# ThinkDraw
 
 Boards para Windows: do rascunho à arquitetura de software, conectados entre si. Roda no seu computador, sem conta. Só a busca de ícones na web usa a internet.
 
-![Home da Prancheta no tema noite](docs/home.png)
+Já se chamou Prancheta: arquivos `.prancheta`, a pasta de boards e os ajustes de quem usava continuam funcionando.
+
+![Home do ThinkDraw no tema noite](docs/home.png)
 
 ## O que faz
 
@@ -10,7 +12,7 @@ Boards para Windows: do rascunho à arquitetura de software, conectados entre si
 - **Comece em branco** ou por um modelo (`Ctrl+N`).
 - **Home** com miniaturas, coleções, favoritos e busca por nome ou por texto dentro dos desenhos.
 - **Conexões.** Coloque um portal (`Shift+B`) e veja um board dentro do outro, ligue qualquer forma a um board (`Shift+L`) ou conecte dois boards arrastando no **Mapa**.
-- **Salvamento automático** em `Documentos\Prancheta`. Cada board é um arquivo `.prancheta`, e cada coleção é uma pasta. Dá para mudar o lugar na home.
+- **Salvamento automático** em `Documentos\ThinkDraw`. Cada board é um arquivo `.thinkdraw`, e cada coleção é uma pasta. Dá para mudar o lugar na home.
 
 **Ícones**
 - **Biblioteca pessoal** (`I`): importe SVG, PNG, JPG ou WebP, ou guarde um pedaço do seu desenho para usar de novo.
@@ -27,7 +29,12 @@ Boards para Windows: do rascunho à arquitetura de software, conectados entre si
 
 ![Mapa de conexões entre boards](docs/mapa.png)
 
-![Arquitetura de sistema feita na Prancheta](docs/arquitetura.png)
+![Arquitetura de sistema feita no ThinkDraw](docs/arquitetura.png)
+
+**Sons e aparência** (`Ctrl+,`)
+- **26 efeitos** de mouse, teclado mecânico e papelaria em 24 interações, e 3 músicas de abertura. Tudo é calculado pelo app em `src/sound/synth.ts`, sem gravações.
+- Escolha um conjunto pronto ou mude o som, o volume, o tom, o brilho e a duração de cada interação. Também dá para usar os seus arquivos.
+- Tema, animações, transparência, malha, encaixe e rodinha do mouse ficam na mesma janela. `Shift+M` liga e desliga os sons.
 
 `F1` mostra todos os atalhos. `Shift+D` alterna entre os temas pérola e noite.
 
@@ -35,8 +42,8 @@ Boards para Windows: do rascunho à arquitetura de software, conectados entre si
 
 Requer Windows 10 ou 11 de 64 bits. Gere os arquivos com `npm run dist`; eles saem na pasta `release`:
 
-- `Prancheta-Instalador-<versão>.exe` instala o app e associa os arquivos `.prancheta`.
-- `Prancheta-Portatil-<versão>.exe` roda sem instalar.
+- `ThinkDraw-Instalador-<versão>.exe` instala o app e associa os arquivos `.thinkdraw`.
+- `ThinkDraw-Portatil-<versão>.exe` roda sem instalar.
 
 O executável não tem assinatura digital, então o Windows pode mostrar o aviso do SmartScreen na primeira vez.
 
@@ -57,6 +64,7 @@ Requer Node.js 22 ou mais novo.
 
 - `src/core`: motor sem interface. Cada elemento vira uma lista de instruções (`display.ts`), que a tela (`paint.ts`) e o SVG (`svg.ts`) interpretam. `router.ts` traça os conectores, `dsl.ts` lê os diagramas por texto, `graph.ts` monta o mapa e `svgclean.ts` limpa os SVGs importados.
 - `src/state`, `src/boards.ts`, `src/icons.ts`: documento, histórico, navegação, salvamento e biblioteca.
+- `src/sound`: `synth.ts` calcula os sons, `events.ts` diz qual toca em cada interação e `engine.ts` toca.
 - `src/ui`: home, mapa, quadro e painéis.
 - `electron`: janela, pasta de boards (`library.ts`), busca de ícones (`iconify.ts`) e área de transferência. A interface roda isolada e só fala com o sistema por `electron/api.ts`.
 

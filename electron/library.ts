@@ -3,7 +3,10 @@ import { copyFile, lstat, mkdir, readdir, readFile, rename, rm, rmdir, utimes, w
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import type { BoardInfo, Credit, LibItem, LibraryMeta, LibraryState, Relation } from './api'
 
-const EXT = '.prancheta'
+const EXT = '.thinkdraw'
+/** Extensão de quando o app se chamava Prancheta. Esses arquivos continuam com ela, sem conversão. */
+const OLD = '.prancheta'
+const extOf = (file: string) => [EXT, OLD].find((x) => file.toLowerCase().endsWith(x)) ?? ''
 const META = 'biblioteca.json'
 const ICONS = 'icones.json'
 const ID = /^[\w-]{6,64}$/
@@ -15,11 +18,11 @@ const MAX_NAME = 100
 const SRC = /^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,/
 const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])\s*(\.|$)/i
 const GONE = 'Este board não está mais na pasta.'
-const NOT_BOARD = 'O conteúdo não é um desenho da Prancheta.'
+const NOT_BOARD = 'O conteúdo não é um desenho do ThinkDraw.'
 
 type Raw = Record<string, unknown> & { pages: unknown[] }
 type Summary = Pick<BoardInfo, 'id' | 'pages' | 'items' | 'text' | 'links'>
-/** O que se sabe de um arquivo. `board` nulo: não é da Prancheta e não deve ser tocado. */
+/** O que se sabe de um arquivo. `board` nulo: não é do ThinkDraw e não deve ser tocado. */
 interface FileRec { mtimeMs: number; size: number; created: number; board: Summary | null }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -230,7 +233,7 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
   }
 
   async function listing(): Promise<{ paths: string[]; dirs: string[] }> {
-    const isBoard = (name: string) => name.toLowerCase().endsWith(EXT) && !name.startsWith('.')
+    const isBoard = (name: string) => !!extOf(name) && !name.startsWith('.')
     const paths: string[] = [], dirs: string[] = []
     let top
     try {
@@ -305,7 +308,7 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
 
   function info(path: string): BoardInfo {
     const { created, mtimeMs, board } = files!.get(path)!, dir = dirname(path)
-    return { ...board!, name: basename(path).slice(0, -EXT.length), folder: dir === root ? '' : basename(dir), created: Math.round(created), modified: Math.round(mtimeMs) }
+    return { ...board!, name: basename(path).slice(0, -extOf(path).length), file: basename(path), folder: dir === root ? '' : basename(dir), created: Math.round(created), modified: Math.round(mtimeMs) }
   }
 
   /** Caminho atual do board. Só relê a pasta se o arquivo mudou por fora do app. */
@@ -351,12 +354,13 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
   }
 
   /** Caminho livre para `name` na coleção. Consulta o disco, porque arquivos de fora também ocupam nomes. */
-  async function freePath(folder: string, name: string, own = ''): Promise<string> {
+  async function freePath(folder: string, name: string, own = '', ext = extOf(own) || EXT): Promise<string> {
     const mine = own && dirname(own) === at(folder) ? key(basename(own)) : ''
     const used = new Set((await readdir(at(folder))).map(key).filter((f) => f !== mine))
     for (let n = 1; ; n++) {
-      const file = (n === 1 ? name : withSuffix(name, ` ${n}`)) + EXT
-      if (!used.has(key(file))) return at(folder, file)
+      const title = n === 1 ? name : withSuffix(name, ` ${n}`)
+      // Dois boards não podem parecer iguais só por terem extensões diferentes.
+      if (![EXT, OLD].some((x) => used.has(key(title + x)))) return at(folder, title + ext)
     }
   }
 
@@ -432,7 +436,7 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
 
     move: queue(async (id: string, folder: string): Promise<BoardInfo> => {
       const path = await locate(id), now = info(path), to = await ensureFolder(folder)
-      return to === now.folder ? now : relocate(path, await freePath(to, now.name))
+      return to === now.folder ? now : relocate(path, await freePath(to, now.name, '', extOf(path)))
     }),
 
     duplicate: queue(async (id: string): Promise<BoardInfo> => {
@@ -473,7 +477,7 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
 
     folderRemove: queue(async (name: string): Promise<void> => {
       const dir = at(await mustFolder(name))
-      for (const path of [...index.values()].filter((p) => dirname(p) === dir)) await relocate(path, await freePath('', info(path).name))
+      for (const path of [...index.values()].filter((p) => dirname(p) === dir)) await relocate(path, await freePath('', info(path).name, '', extOf(path)))
       try { await rmdir(dir) } catch (e) { if (errCode(e) !== 'ENOTEMPTY') throw e }
       await scan()
     }),

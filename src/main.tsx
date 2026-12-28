@@ -4,6 +4,10 @@ import { bridge } from './bridge'
 import { startup, watchChanges } from './boards'
 import { loadFonts, watchFonts } from './fonts'
 import { isDirty, useApp } from './state/store'
+import { playOpening, prepareOpening } from './sound/engine'
+import { listenSounds } from './sound/listen'
+import { readMine } from './sound/mine'
+import { prefs } from './state/prefs'
 import { App } from './ui/App'
 import './styles.css'
 
@@ -15,9 +19,15 @@ const report = () => {
 
 loadPrefs()
 report()
+listenSounds()
 useApp.subscribe((s, p) => { if (s.theme !== p.theme || s.doc !== p.doc || s.view !== p.view || isDirty(s) !== isDirty(p)) report() })
 await loadFonts()
+const { on, opening } = prefs().sound, music = on && opening !== 'nenhuma' ? opening : null
+if (music) prepareOpening(music)
 createRoot(document.getElementById('app')!).render(<App />)
+// Junto com a cena de abertura: a lâmpada acende no último acorde.
+if (music) requestAnimationFrame(() => playOpening(music))
+void readMine().catch(() => {})
 await startup()
 watchChanges()
 watchFonts()

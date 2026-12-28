@@ -6,11 +6,14 @@ import { arrange, type Flow } from '../core/layout'
 import { BASE_STYLE, clone, fit, newDoc, newPage, translate, uid } from '../core/model'
 import { isFree, newLayer, settle, usable } from '../core/layers'
 import type { Theme } from '../core/palette'
+import { som } from '../sound/engine'
+import type { EventId } from '../sound/events'
+import { calm } from './prefs'
 import type { El, Head, Layer, Page, Pt, Rect, Route, ShapeKind, Style } from '../core/types'
 
 export type Tool = 'select' | 'hand' | 'shape' | 'text' | 'link' | 'line' | 'draw' | 'eraser'
 export interface Camera { x: number; y: number; z: number }
-export type Dialog = null | 'comandos' | 'texto' | 'exportar' | 'atalhos' | 'novo' | 'modelo'
+export type Dialog = null | 'comandos' | 'texto' | 'exportar' | 'atalhos' | 'novo' | 'modelo' | 'ajustes'
 export type Drawer = null | 'formas' | 'icones' | 'camadas'
 /** Documento aberto. Com `library`, é um board da pasta de boards e se salva sozinho. */
 export interface Current { id: string; name: string; folder: string; library: boolean; stored: boolean }
@@ -90,8 +93,9 @@ export const selected = () => { const ids = new Set(get().selection); return ele
 export const isDirty = (s: State) => s.pages !== s.saved
 
 let toastId = 0
-export function toast(text: string, bad = false) {
+export function toast(text: string, bad = false, sound: EventId | null = bad ? 'erro' : 'aviso') {
   const id = ++toastId
+  if (sound) som(sound)
   set({ toast: { text, bad, id } })
   setTimeout(() => get().toast?.id === id && set({ toast: null }), bad ? 7000 : 2600)
 }
@@ -140,8 +144,8 @@ function travel(from: 'past' | 'future', to: 'past' | 'future') {
   lastMerge = null
   set({ ...target, [from]: s[from].slice(0, -1), [to]: [...s[to], snap(s)], editing: null } as Partial<State>)
 }
-export const undo = () => travel('past', 'future')
-export const redo = () => travel('future', 'past')
+export const undo = () => { if (get().past.length && !gesture) som('desfazer'); travel('past', 'future') }
+export const redo = () => { if (get().future.length && !gesture) som('refazer'); travel('future', 'past') }
 
 // ---- Seleção ---------------------------------------------------------------
 
@@ -192,6 +196,7 @@ export function applyLink(p: Partial<LinkStyle>) {
 export function remove(ids: string[]) {
   const list = elements(), gone = new Set(free(ids))
   if (!gone.size) return
+  som('apagar')
   const scene = Scene.of(list)
   change((els) => els.filter((e) => !gone.has(e.id)).map((e) => {
     if (e.type !== 'link' || !((e.a.id && gone.has(e.a.id)) || (e.b.id && gone.has(e.b.id)))) return e
@@ -215,6 +220,7 @@ export function ensureLayer(): boolean {
 export function insert(list: El[], pick = true, stay = false) {
   if (!list.length || (!stay && !ensureLayer())) return
   if (!stay) list = list.map((e) => ({ ...e, layer: undefined, hidden: undefined }))
+  som('criar')
   // Áreas entram atrás de tudo, para não cobrir o que já existe.
   const back = list.filter((e) => e.type === 'shape' && e.kind === 'boundary'), front = list.filter((e) => !back.includes(e))
   change((els) => [...back, ...els, ...front], pick ? { selection: list.map((e) => e.id), tool: 'select' } : {})
@@ -406,7 +412,7 @@ let glide = 0
 export function moveCamera(to: Camera) {
   cancelAnimationFrame(glide)
   const from = camera(), page = get().page
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) { setCamera(to); return }
+  if (calm() || document.hidden) { setCamera(to); return }
   let start = 0, last = from
   const step = (now: number) => {
     start ||= now

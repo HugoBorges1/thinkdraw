@@ -1,7 +1,7 @@
 {
-  "name": "prancheta",
-  "productName": "Prancheta",
-  "version": "0.3.1",
+  "name": "thinkdraw",
+  "productName": "ThinkDraw",
+  "version": "0.4.0",
   "description": "Boards para rascunhos, fluxogramas e arquiteturas de software, conectados entre si. Roda localmente no Windows.",
   "author": "Hugo Borges",
   "license": "MIT",
@@ -62,5 +62,5 @@
   "engines": {
     "node": ">=22"
   },
-  "homepage": "https://github.com/HugoBorges1/prancheta"
+  "homepage": "https://github.com/HugoBorges1/thinkdraw"
 }

@@ -1,6 +1,6 @@
 # Titan Stele
 
-Fonte da interface da Prancheta, feita pela xType. O arquivo `.otf` fica fora do repositório porque a [licença](license.txt) não permite publicá-lo para download.
+Fonte da interface do ThinkDraw, feita pela xType. O arquivo `.otf` fica fora do repositório porque a [licença](license.txt) não permite publicá-lo para download.
 
 Para compilar com ela:
 

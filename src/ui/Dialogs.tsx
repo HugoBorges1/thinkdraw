@@ -9,16 +9,19 @@ import type { Finish } from '../core/types'
 import { hereFolder, newBoard, openBoard } from '../boards'
 import { exportDrawing, inlineImages, type ExportOptions } from '../files'
 import { elementsOf, fitView, get, insert, picked, set, useApp, viewCenter, type Ask, type Pick } from '../state/store'
+import { useLeave } from './motion'
+import { Settings } from './Settings'
 import { keyLabel, Templates, Thumb } from './parts'
 
 const close = () => set({ dialog: null, ask: null, pick: null })
 
 function Dialog({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null)
+  useLeave(ref)
   useEffect(() => {
     ref.current!.showModal()
     // O navegador focaria o botão de fechar; quem abre a janela quer escrever.
-    ref.current!.querySelector<HTMLElement>('input, textarea')?.focus()
+    ref.current!.querySelector<HTMLElement>('input:not([type=range], [type=file]), textarea, [role=tab][aria-selected=true]')?.focus()
   }, [])
   return (
     <dialog ref={ref} className={className} aria-label={title} onCancel={(e) => { e.preventDefault(); close() }} onPointerDown={(e) => { if (e.target === ref.current) close() }} onKeyDown={(e) => e.stopPropagation()}>
@@ -38,6 +41,7 @@ export function Dialogs() {
   if (d === 'texto') return <FromText />
   if (d === 'exportar') return <Export />
   if (d === 'atalhos') return <Shortcuts />
+  if (d === 'ajustes') return <Dialog title="Configurações" className="set"><Head title="Configurações" /><Settings /></Dialog>
   return null
 }
 

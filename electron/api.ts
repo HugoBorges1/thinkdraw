@@ -6,6 +6,8 @@ export interface ClipData { elements?: string; image?: string; text?: string }
 export interface BoardInfo {
   id: string
   name: string
+  /** Nome do arquivo, com a extensão. */
+  file: string
   /** Coleção: nome da subpasta, ou vazio na raiz. */
   folder: string
   created: number
@@ -40,7 +42,7 @@ export interface LibItem {
   credit?: Credit
 }
 
-/** Fonte que o usuário trouxe para a Prancheta. Fica junto dos boards, na pasta `.fontes`. */
+/** Fonte que o usuário trouxe para o ThinkDraw. Fica junto dos boards, na pasta `.fontes`. */
 export interface AddedFont { file: string; ps: string; family: string; style: string; embeddable: boolean }
 
 export interface IconHit { id: string; name: string; credit: Credit; palette: boolean }

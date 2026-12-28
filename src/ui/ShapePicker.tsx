@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { SHAPES } from '../core/shapes'
 import type { ShapeKind } from '../core/types'
 import type { Sprout } from './board'
+import { som } from '../sound/engine'
+import { useLeave } from './motion'
 import { ShapeIcon } from './parts'
 
 const GROUPS = ['Básicas', 'Fluxo', 'Arquitetura'] as const
@@ -11,6 +13,8 @@ const COLUMNS = 6
 /** Caixinha que decide a forma nova, aberta pelo botão ao lado do +. O primeiro item repete a atual. */
 export function ShapePicker({ from, onPick, close }: { from: Sprout; onPick: (kind?: ShapeKind) => void; close: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
+  useLeave(ref, { opacity: 0 }, 90)
+  useEffect(() => som('menu'), [from])
   useLayoutEffect(() => {
     // Abre para o lado em que a forma vai nascer, sem sair da janela.
     const el = ref.current!, w = el.offsetWidth, h = el.offsetHeight, { x, y } = from.at, d = from.dir
