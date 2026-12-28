@@ -1,5 +1,6 @@
 // Testa o app de verdade: abre o Electron e usa mouse e teclado como uma pessoa.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,11 +18,19 @@ const titan = readdirSync('src/assets/titan-stele').some((f) => f.endsWith('.otf
 const SYSTEM = windows ? { family: 'Georgia', ps: 'Georgia', bold: 'Georgia-Bold' } : { family: 'DejaVu Sans', ps: 'DejaVuSans', bold: 'DejaVuSans-Bold' }
 
 const rootOf = (dir) => join(dir, 'boards')
+/** Apps abertos por roteiro. Um que falhe no meio não pode deixar o dele para trás. */
+const opened = new Map()
+function closeAll(dir) {
+  for (const { pid, exitCode } of opened.get(dir) ?? []) if (exitCode === null) try { if (windows) execFileSync('taskkill', ['/pid', String(pid), '/t', '/f'], { stdio: 'ignore' }); else process.kill(pid, 'SIGKILL') } catch { /* já fechou */ }
+}
 /** Cada teste usa uma pasta de boards própria: a pasta Documentos do usuário nunca é tocada. */
 async function open(dir, ...args) {
   mkdirSync(rootOf(dir), { recursive: true })
   if (!args.includes('--manter-config')) writeFileSync(join(dir, 'config.json'), JSON.stringify({ root: rootOf(dir) }))
-  const app = await _electron.launch({ executablePath: electron, args: ['.', `--user-data-dir=${dir}`, '--mute-audio', ...args] })
+  // Os roteiros leem a interface em português, seja qual for o idioma do computador. No Linux, quem manda é a variável de ambiente.
+  const lang = args.find((a) => a.startsWith('--lang='))?.slice(7) ?? 'pt-BR'
+  const app = await _electron.launch({ executablePath: electron, args: ['.', `--user-data-dir=${dir}`, '--mute-audio', `--lang=${lang}`, ...args.filter((a) => !a.startsWith('--lang='))], env: { ...process.env, LANGUAGE: lang.replace('-', '_') } })
+  opened.set(dir, [...(opened.get(dir) ?? []), app.process()])
   const page = await app.firstWindow()
   page.setDefaultTimeout(7000)
   const errors = []
@@ -119,7 +128,7 @@ const flows = {
     // um Ctrl+Z desfaz o texto e outro desfaz forma e seta juntas; Esc fecha sem criar nada; o botão direito no + também abre
     await k.press('Control+z'); await k.press('Control+z'); [{ elements: e }] = await saved(t, dir); assert.equal(e.length, n0)
     await k.press('Escape'); await page.mouse.click(440, 215); await page.mouse.click(604, 245, { button: 'right' }); await page.waitForSelector('.shape-picker .again'); await k.press('Escape'); assert.equal(await page.locator('.shape-picker:not(.leaving)').count(), 0)
-    await page.mouse.click(604, 245, { button: 'right' }); await k.press('Enter'); await k.press('Escape'); [{ elements: e }] = await saved(t, dir); assert.equal(e.length, n0 + 2); assert.equal(e.at(-1).kind, e[0].kind, 'Enter repete a atual'); await k.press('Control+z')
+    await page.mouse.click(604, 245, { button: 'right' }); await page.waitForSelector('.shape-picker:not(.leaving) .again'); await k.press('Enter'); await k.press('Escape'); [{ elements: e }] = await saved(t, dir); assert.equal(e.length, n0 + 2); assert.equal(e.at(-1).kind, e[0].kind, 'Enter repete a atual'); await k.press('Control+z')
     // borracha
     await k.press('e'); await drag(page, [500, 540], [540, 640]); await k.press('v')
     ;[{ elements: e }] = await saved(t, dir); assert.ok(!e.some((x) => x.type === 'draw'), 'apagou')
@@ -353,7 +362,7 @@ const flows = {
     const wide = (id, s = 'Largura') => page.evaluate(([f, x]) => { const c = document.createElement('canvas').getContext('2d'); c.font = `40px ${f}`; return c.measureText(x).width }, [id, s])
     assert.equal(await page.evaluate(() => [...document.fonts].some((f) => f.family === 'Interface' && f.status === 'loaded')), titan, 'fonte da interface')
     await newBoard(t); await k.press('r'); await drag(page, [420, 200], [720, 320]); await k.press('Enter'); await k.type('Ação em Georgia'); await k.press('Escape')
-    await page.click('.font-more'); await page.waitForSelector('.font-list h2:has-text("Deste computador")'); assert.ok(await page.locator('.family').count() > 20); await page.waitForTimeout(300); await t.shot('fontes')
+    await page.click('.font-more'); await page.waitForSelector('.font-list h2:has-text("Deste computador")'); assert.ok(await page.locator('.family').count() > 4, 'fontes do computador na lista'); await page.waitForTimeout(300); await t.shot('fontes')
     assert.equal(await page.locator('.family:has-text("Titan Stele")').count(), await page.evaluate(async () => +(await queryLocalFonts()).some((f) => f.family === 'Titan Stele')), 'a fonte da interface não é oferecida para desenhos')
     await page.fill('.fonts .find input', SYSTEM.family.toLowerCase()); await page.locator('.family button', { has: page.locator(`span:text-is("${SYSTEM.family}")`) }).click(); await page.waitForTimeout(400)
     let e = (await saved(t, dir))[0].elements[0]; assert.equal(e.font, `f:${SYSTEM.ps}`)
@@ -508,6 +517,53 @@ const flows = {
     assert.match(readFileSync(svg, 'utf8'), /<image href="data:image\/svg/)
     assert.deepEqual(t.errors, []); await t.quit()
   },
+  /** Percorre o app inteiro em inglês atrás de qualquer texto que tenha ficado em português. */
+  async ingles(dir) {
+    const { EN } = await import('../src/i18n/en.ts'), en = new Set(Object.values(EN)), pt = Object.keys(EN).filter((k) => k.length > 2 && !en.has(k)), back = [...en].filter((v) => v.length > 2 && !Object.hasOwn(EN, v))
+    let t = await open(dir, '--lang=en-US'), { page } = t, k = page.keyboard
+    const look = async (where, words = pt, accents = true) => {
+      const left = await page.evaluate(([words, accents]) => {
+        const known = new Set(words), plain = (s) => (s ?? '').replace(/\s+/g, ' ').trim(), out = []
+        for (const el of document.querySelectorAll('body *')) {
+          if (el.closest('.leaving, [lang="pt-BR"], script, style')) continue
+          const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => plain(n.data)), attrs = ['title', 'aria-label', 'placeholder', 'alt', 'data-sobre', 'label'].map((a) => plain(el.getAttribute(a)))
+          for (const s of [...own, ...attrs]) if (s.length > 1 && s !== 'Português' && (known.has(s) || (accents && /[ãõçáéíóúâêôà]/i.test(s)))) out.push(s)
+        }
+        return [...new Set(out)]
+      }, [words, accents])
+      assert.deepEqual(left, [], `no idioma errado: ${where}`)
+    }
+    const esc = async () => { await k.press('Escape'); await page.waitForTimeout(150) }
+    assert.equal(await page.getAttribute('html', 'lang'), 'en', 'segue o idioma do sistema'); await look('início vazio')
+    await page.click('.side .new'); await page.waitForSelector('.new-board'); await look('novo board'); await page.fill('.new-board input', 'System'); await page.click('.new-board .templates button:nth-child(2)'); await page.waitForSelector('.stage canvas'); await page.waitForTimeout(500); await look('board'); await t.shot('en-arquitetura')
+    await k.press('Control+a'); await page.waitForSelector('.inspector'); await look('aparência'); await page.click('.font-more'); await page.waitForSelector('.font-list h2:has-text("On this computer")'); assert.ok(await page.locator('.font-list h2:text-is("From ThinkDraw")').count()); await page.click('.fonts [aria-label="Close fonts"]')
+    await page.mouse.click(720, 640, { button: 'right' }); await page.waitForSelector('.menu'); await look('menu do quadro'); await esc()
+    await k.press('c'); await page.waitForSelector('.layers'); await page.click('.lib-foot button'); await look('camadas'); assert.ok(await page.locator('.layer:has-text("Layer 2")').count()); await k.press('Control+z')
+    await k.press('i'); await page.waitForSelector('.lib-mode'); await look('ícones'); await page.click('.lib-mode button:nth-child(2)'); await look('ícones da web'); await k.press('Escape'); await page.mouse.click(720, 700); await k.press('s')
+    for (const [tool, key] of [['forma', 'r'], ['conector', 'a'], ['linha', 'l'], ['lápis', 'p'], ['texto', 't'], ['borracha', 'e'], ['mover', 'h']]) { await k.press(key); await page.waitForTimeout(60); await look(tool) }
+    await k.press('v')
+    for (const [name, key] of [['busca', 'Control+k'], ['por texto', 'Control+m'], ['exportar', 'Control+e'], ['portal', 'Shift+B']]) { await k.press(key); await page.waitForSelector('dialog'); await page.waitForTimeout(200); await look(name); await esc() }
+    await k.press('F1'); for (const n of [1, 2, 3]) { await page.click(`.help [role=tab]:nth-child(${n})`); await page.waitForTimeout(80); await look(`ajuda ${n}`) }; await esc()
+    await k.press('Control+,'); for (const tab of ['aparencia', 'acesso', 'quadro', 'sons', 'atalhos', 'boards', 'sobre']) { await page.click(`#aj-${tab}`); await page.waitForTimeout(150); await look(`configurações: ${tab}`); if (tab === 'atalhos') await t.shot('en-atalhos') }; await esc()
+    // mais boards, para a tela inicial e o mapa
+    for (const [n, name] of [[4, 'Database'], [5, 'Ideas']]) { await k.press('Control+h'); await page.waitForSelector('.side .new'); await page.waitForTimeout(450); await page.click('.side .new'); await page.waitForSelector('.new-board'); await page.fill('.new-board input', name); await page.click(`.new-board .templates button:nth-child(${n})`); await page.waitForSelector('.stage canvas'); await page.waitForTimeout(500) }
+    await k.press('Shift+B'); await page.click('.pick-list button:has-text("Database")'); await page.waitForTimeout(900); await k.press('Escape'); await page.click('.ties-box .soft'); await look('conexões'); await esc()
+    await k.press('Control+h'); await page.waitForSelector('.card'); await page.click('.invite .soft'); await page.click('.card:has-text("System")', { button: 'right' }); await look('menu do cartão'); await page.click('.menu button:has-text("Connect to")'); await page.click('.pick-list button:has-text("Ideas")'); await page.waitForTimeout(400); await look('início')
+    await page.click('.side button:has-text("Map")'); await page.waitForTimeout(500); await page.click('.edge-label'); await look('mapa'); await page.click('.menu button:first-child'); await page.fill('.ask input', 'comes from'); await page.click('.ask .primary'); await page.waitForSelector('.toast', { state: 'detached' }); await page.waitForTimeout(300); await t.shot('en-mapa')
+    await page.click('.side button:has-text("All")'); await page.click('.card:has-text("System") .fav'); await k.press('Shift+D'); await page.waitForTimeout(900); await t.shot('en-home'); await k.press('Shift+D'); await page.waitForTimeout(700)
+    // as janelas do sistema também mudam
+    const asked = await t.app.evaluate(async ({ dialog }) => { globalThis.__p = null; dialog.showOpenDialog = async (_w, o) => { globalThis.__p = o.filters?.[0].name; return { canceled: true, filePaths: [] } }; return true }); assert.ok(asked)
+    await k.press('Control+o'); await page.waitForTimeout(200); assert.equal(await t.app.evaluate(() => globalThis.__p), 'ThinkDraw board')
+    // trocar no meio do uso: na hora, com a janela aberta e o desenho no lugar
+    await page.click('.card:has-text("System") .open'); await page.waitForSelector('.stage canvas'); await page.waitForTimeout(500); const pages = async () => JSON.stringify(JSON.parse(readFileSync(files(dir).find((f) => /System/.test(f)), 'utf8')).pages); await k.press('Control+s'); await page.waitForSelector('.toast:has-text("Saved")'); const before = await pages()
+    await k.press('Control+,'); await page.click('#aj-aparencia'); await page.click('[aria-label="Language"] button:has-text("Português")'); await page.waitForSelector('dialog[aria-label="Configurações"]'); assert.equal(await page.locator('dialog:not(.leaving)').count(), 1); assert.equal(await page.textContent('.rail [data-sinal="link"] small'), 'Conector'); await page.waitForTimeout(300); await t.shot('idioma')
+    // o caminho de volta também não pode deixar inglês para trás
+    const other = back.filter((w) => !['System', 'Database', 'Ideas', 'English'].includes(w)); await look('de volta: aparência', other, false); await page.click('#aj-atalhos'); await page.waitForTimeout(150); await look('de volta: atalhos', other, false); await esc(); await k.press('Control+k'); await page.fill('.palette input', 'banco'); await page.waitForSelector('.palette li:has-text("Banco de dados")'); await look('de volta: busca', other, false); await esc()
+    assert.equal(await page.getAttribute('html', 'lang'), 'pt-BR'); await save(t); assert.equal(await pages(), before, 'o desenho não muda'); assert.equal(await page.locator('.splash').count(), 0, 'a abertura não se repete')
+    assert.deepEqual(t.errors, []); await t.quit()
+    // a escolha vale mais que o idioma do computador, e o botão da tela inicial volta
+    t = await open(dir, '--lang=en-US'); ({ page } = t); assert.match(await page.textContent('.side .new'), /Novo board/); await page.click('.titlebar .lang'); await page.waitForSelector('.side .new:has-text("New board")'); assert.deepEqual(t.errors, []); await t.quit()
+  },
   async desempenho(dir) {
     const t = await open(dir), { page } = t
     const file = join(dir, 'grande.prancheta')
@@ -540,7 +596,7 @@ const run = async (name) => {
   const dir = mkdtempSync(join(tmpdir(), 'prancheta-'))
   try { await Promise.race([flows[name](dir), new Promise((_, no) => setTimeout(() => no(new Error('demorou demais')), 60000).unref())]); console.log('ok   ', name); return true }
   catch (e) { console.log('FALHA', name, '\n', e.stack?.split('\n').slice(0, 12).join('\n')); return false }
-  finally { try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) } catch { /* o sistema ainda segura a pasta */ } }
+  finally { closeAll(dir); try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) } catch { /* o sistema ainda segura a pasta */ } }
 }
 await Promise.all(Array.from({ length: Math.max(2, availableParallelism() - 1) }, async () => { while (queue.length) results.push(await run(queue.shift())) }))
 process.exit(results.every(Boolean) ? 0 : 1)

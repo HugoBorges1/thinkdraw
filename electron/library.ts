@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { access, copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, rmdir, stat, utimes, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { mark, tr } from '../src/i18n'
 import type { BoardInfo, Credit, LibItem, LibraryMeta, LibraryState, Relation } from './api'
 
 const EXT = '.thinkdraw'
@@ -18,8 +19,8 @@ const MAX_TEXT = 20000
 const MAX_NAME = 100
 const SRC = /^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,/
 const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])\s*(\.|$)/i
-const GONE = 'Este board não está mais na pasta.'
-const NOT_BOARD = 'O conteúdo não é um desenho do ThinkDraw.'
+const GONE = mark('Este board não está mais na pasta.')
+const NOT_BOARD = mark('O conteúdo não é um desenho do ThinkDraw.')
 
 type Raw = Record<string, unknown> & { pages: unknown[] }
 type Summary = Pick<BoardInfo, 'id' | 'pages' | 'items' | 'text' | 'links'>
@@ -52,17 +53,17 @@ export async function writeSafe(path: string, content: string | Uint8Array) {
 }
 
 const FAILURES: Record<string, string> = {
-  ENOSPC: 'O disco está cheio. Libere espaço e tente de novo.',
-  EPERM: 'O sistema não deixou mexer neste arquivo. Veja se ele está aberto em outro programa ou protegido contra gravação.',
-  EACCES: 'O sistema não deixou mexer neste arquivo. Veja se você tem permissão nesta pasta.',
-  EBUSY: 'O arquivo está em uso por outro programa. Feche-o e tente de novo.',
-  ENOENT: 'O arquivo ou a pasta não existe mais.',
-  EEXIST: 'Já existe um arquivo com esse nome.',
+  ENOSPC: mark('O disco está cheio. Libere espaço e tente de novo.'),
+  EPERM: mark('O sistema não deixou mexer neste arquivo. Veja se ele está aberto em outro programa ou protegido contra gravação.'),
+  EACCES: mark('O sistema não deixou mexer neste arquivo. Veja se você tem permissão nesta pasta.'),
+  EBUSY: mark('O arquivo está em uso por outro programa. Feche-o e tente de novo.'),
+  ENOENT: mark('O arquivo ou a pasta não existe mais.'),
+  EEXIST: mark('Já existe um arquivo com esse nome.'),
 }
 function explain(e: unknown): unknown {
   const code = errCode(e)
   if (!(e instanceof Error) || !code || !('syscall' in e)) return e
-  return new Error(FAILURES[code] ?? `Não foi possível concluir a operação na pasta de boards (${code}).`, { cause: e })
+  return new Error(FAILURES[code] ? tr(FAILURES[code]) : tr('Não foi possível concluir a operação na pasta de boards ({codigo}).', { codigo: code }), { cause: e })
 }
 
 const cut = (s: string, max: number) => [...s].slice(0, max).join('')
@@ -72,10 +73,10 @@ function cleanName(name: unknown): string {
   while (RESERVED.test(s)) s = trimEnds(s.replace(RESERVED, ''))
   return s
 }
-const boardName = (name: unknown) => cleanName(name) || 'Sem título'
+const boardName = (name: unknown) => cleanName(name) || tr('Sem título')
 function folderName(name: unknown): string {
   const s = cleanName(name)
-  if (!s) throw new Error('Dê um nome válido para a coleção.')
+  if (!s) throw new Error(tr('Dê um nome válido para a coleção.'))
   return s
 }
 const withSuffix = (name: string, suffix: string) => cut(name, MAX_NAME - suffix.length).trimEnd() + suffix
@@ -195,7 +196,7 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
   /** Único lugar que monta caminhos de escrita: nada sai da pasta de boards. */
   function at(folder: string, file = ''): string {
     const path = resolve(root, folder, file)
-    if (path !== root && !path.startsWith(root.endsWith(sep) ? root : root + sep)) throw new Error('Este nome aponta para fora da pasta de boards.')
+    if (path !== root && !path.startsWith(root.endsWith(sep) ? root : root + sep)) throw new Error(tr('Este nome aponta para fora da pasta de boards.'))
     return path
   }
 
@@ -242,7 +243,7 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
     try {
       await mkdir(root, { recursive: true })
       top = await readdir(root, { withFileTypes: true })
-    } catch (e) { throw new Error(`Não foi possível abrir a pasta de boards (${root}).`, { cause: e }) }
+    } catch (e) { throw new Error(tr('Não foi possível abrir a pasta de boards ({pasta}).', { pasta: root }), { cause: e }) }
     for (const e of top) {
       if (e.name.startsWith('.')) continue
       if (isBoard(e.name)) paths.push(join(root, e.name))
@@ -326,7 +327,7 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
   }
   async function locate(id: string): Promise<string> {
     const path = await find(id)
-    if (!path) throw new Error(GONE)
+    if (!path) throw new Error(tr(GONE))
     return path
   }
 
@@ -373,18 +374,18 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
     if (!name) return ''
     const folder = knownFolder(name) ?? knownFolder(folderName(name)) ?? folderName(name), dir = at(folder)
     await mkdir(dir, { recursive: true })
-    if (!(await lstat(dir)).isDirectory()) throw new Error('Esta coleção é um atalho para outra pasta e não pode ser usada.')
+    if (!(await lstat(dir)).isDirectory()) throw new Error(tr('Esta coleção é um atalho para outra pasta e não pode ser usada.'))
     if (!folders.includes(folder)) folders.push(folder)
     return folder
   }
   async function mustFolder(name: string): Promise<string> {
     await scan()
     const folder = name ? knownFolder(name) : undefined
-    if (!folder) throw new Error('Esta coleção não existe mais.')
+    if (!folder) throw new Error(tr('Esta coleção não existe mais.'))
     return folder
   }
   async function refuseTaken(name: string, own = '') {
-    if ((await readdir(root)).some((f) => f !== own && key(f) === key(name))) throw new Error(`Já existe uma coleção ou um arquivo chamado “${name}”.`)
+    if ((await readdir(root)).some((f) => f !== own && key(f) === key(name))) throw new Error(tr('Já existe uma coleção ou um arquivo chamado “{nome}”.', { nome: name }))
   }
 
   /** Lê um dado do usuário. Se algo não puder ser aproveitado, o original é guardado antes de seguir. */
@@ -393,7 +394,7 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
     let text: string, raw: unknown
     try { text = await readFile(path, 'utf8') } catch (e) {
       if (errCode(e) === 'ENOENT') return empty
-      throw new Error(`Não foi possível ler ${name}. Feche outros programas que usem a pasta de boards e tente de novo.`, { cause: e })
+      throw new Error(tr('Não foi possível ler {nome}. Feche outros programas que usem a pasta de boards e tente de novo.', { nome: name }), { cause: e })
     }
     try { raw = JSON.parse(text) } catch { /* corrompido: raw fica vazio e não passa na conferência */ }
     const r = check(raw), backup = `${path}.corrompido-${Date.now()}`
@@ -433,9 +434,9 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
     }),
 
     save: queue(async ({ id, name, folder, text }: { id: string; name: string; folder: string; text: string }): Promise<BoardInfo> => {
-      if (!isId(id)) throw new Error('Este board tem um identificador inválido e não pode ser salvo.')
+      if (!isId(id)) throw new Error(tr('Este board tem um identificador inválido e não pode ser salvo.'))
       const raw = parseBoard(text)
-      if (!raw) throw new Error(NOT_BOARD)
+      if (!raw) throw new Error(tr(NOT_BOARD))
       const path = (await find(id)) ?? (await freePath(await ensureFolder(folder), boardName(name)))
       return write(path, id, raw, raw.id === id ? text : withId(raw, id))
     }),
@@ -452,13 +453,13 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
 
     duplicate: queue(async (id: string): Promise<BoardInfo> => {
       const path = await locate(id), { name, folder } = info(path), raw = parseBoard(await readFile(path, 'utf8')), copy = newId()
-      if (!raw) throw new Error(NOT_BOARD)
-      return write(await freePath(folder, withSuffix(boardName(name), ' (cópia)')), copy, raw, withId(raw, copy))
+      if (!raw) throw new Error(tr(NOT_BOARD))
+      return write(await freePath(folder, withSuffix(boardName(name), ` ${tr('(cópia)')}`)), copy, raw, withId(raw, copy))
     }),
 
     trash: queue(async (id: string): Promise<void> => {
       const path = await locate(id)
-      try { await opts.trash(path) } catch (e) { throw new Error('Não foi possível mover este board para a Lixeira.', { cause: e }) }
+      try { await opts.trash(path) } catch (e) { throw new Error(tr('Não foi possível mover este board para a Lixeira.'), { cause: e }) }
       files!.delete(path)
       index.delete(id)
       dirty = true
@@ -495,7 +496,7 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
 
     saveMeta: queue(async (meta: LibraryMeta): Promise<void> => {
       const r = checkMeta(meta)
-      if (!r) throw new Error('Não foi possível guardar os favoritos e as conexões: dados inválidos.')
+      if (!r) throw new Error(tr('Não foi possível guardar os favoritos e as conexões: dados inválidos.'))
       await mkdir(root, { recursive: true })
       const disk = await loadMeta(), hidden = (id: string) => !shown.has(id), { favorites, positions, relations } = r.value
       await storeMeta({
@@ -508,14 +509,14 @@ export function openLibrary(opts: { root: string; cacheFile: string; trash: (pat
     icons: queue((): Promise<LibItem[]> => load(ICONS, checkItems, [])),
 
     saveIcons: queue(async (items: LibItem[]): Promise<void> => {
-      if (!Array.isArray(items)) throw new Error('Não foi possível guardar a biblioteca de ícones: dados inválidos.')
-      if (items.length > MAX_ITEMS) throw new Error(`Sua biblioteca chegou ao limite de ${MAX_ITEMS} itens. Apague alguns para guardar outros.`)
+      if (!Array.isArray(items)) throw new Error(tr('Não foi possível guardar a biblioteca de ícones: dados inválidos.'))
+      if (items.length > MAX_ITEMS) throw new Error(tr('Sua biblioteca chegou ao limite de {n} itens. Apague alguns para guardar outros.', { n: MAX_ITEMS }))
       const clean = items.map((item) => {
         const ok = checkItem(item)
-        if (!ok) throw new Error(`Não foi possível guardar “${cut(String(item?.name ?? 'sem nome'), 60)}”: o item é inválido ou a imagem passa de 3 MB.`)
+        if (!ok) throw new Error(tr('Não foi possível guardar “{nome}”: o item é inválido ou a imagem passa de 3 MB.', { nome: cut(String(item?.name ?? tr('sem nome')), 60) }))
         return ok
       })
-      if (clean.reduce((n, i) => n + i.src.length + (i.elements?.length ?? 0), 0) > MAX_FILE) throw new Error('Sua biblioteca de ícones ficou grande demais. Apague alguns itens para guardar outros.')
+      if (clean.reduce((n, i) => n + i.src.length + (i.elements?.length ?? 0), 0) > MAX_FILE) throw new Error(tr('Sua biblioteca de ícones ficou grande demais. Apague alguns itens para guardar outros.'))
       await mkdir(root, { recursive: true })
       // Ler antes garante que um arquivo corrompido seja guardado, e não sobrescrito.
       await load(ICONS, checkItems, [])

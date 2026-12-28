@@ -6,6 +6,7 @@ import type { Sprout } from './board'
 import { som } from '../sound/engine'
 import { useLeave } from './motion'
 import { ShapeIcon } from './parts'
+import { tr } from '../i18n'
 
 const GROUPS = ['Básicas', 'Fluxo', 'Arquitetura'] as const
 const COLUMNS = 6
@@ -38,10 +39,10 @@ export function ShapePicker({ from, onPick, close }: { from: Sprout; onPick: (ki
     all[Math.max(0, Math.min(all.length - 1, i === 0 && step > 0 ? 1 : i + step))]?.focus()
   }
   return (
-    <div ref={ref} className="shape-picker" role="dialog" aria-label="Escolher a forma nova" onKeyDown={keys}>
-      {from.repeats && <button type="button" className="again" onClick={() => onPick()}><Copy size={15} />Igual à atual</button>}
+    <div ref={ref} className="shape-picker" role="dialog" aria-label={tr('Escolher a forma nova')} onKeyDown={keys}>
+      {from.repeats && <button type="button" className="again" onClick={() => onPick()}><Copy size={15} />{tr('Igual à atual')}</button>}
       {GROUPS.map((g) => (
-        <section key={g}><h2>{g}</h2><div>
+        <section key={g}><h2>{tr(g)}</h2><div>
           {(Object.keys(SHAPES) as ShapeKind[]).filter((k) => SHAPES[k].grupo === g && k !== 'boundary').map((k) => (
             <button key={k} type="button" title={SHAPES[k].nome} aria-label={SHAPES[k].nome} onClick={() => onPick(k)}><ShapeIcon kind={k} size={24} /></button>
           ))}

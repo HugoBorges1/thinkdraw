@@ -7,7 +7,9 @@ import { actionOf, comboOf, registerKeys } from './keys'
 import { setVision } from './core/palette'
 import { startTour } from './tour'
 import { calm, faceCss, prefs, setPrefs, setSound, solid, themeNow, usePrefs } from './state/prefs'
+import { forgetDisplay } from './core/display'
 import { isFree } from './core/layers'
+import { getLang, localized, tr } from './i18n'
 import { SHAPES } from './core/shapes'
 import {
   align, applyStyle, cameraOf, distribute, duplicate, elements, fitView, get, group, order, redo, remove, selectAll, selected, set, tidy, toast, toggleLock,
@@ -26,7 +28,7 @@ function copyStyle() {
   if (!e) return
   const { stroke, fill, fillStyle, width, dash, finish, opacity, font, fontSize, textColor } = e
   copiedStyle = { stroke, fill, fillStyle, width, dash, finish, opacity, font, fontSize, textColor }
-  toast('Estilo copiado')
+  toast(tr('Estilo copiado'))
 }
 
 const setTheme = (theme: 'perola' | 'noite') => setPrefs({ theme })
@@ -58,6 +60,7 @@ export function loadPrefs() {
     marks()
     if (n.theme !== o.theme) theme()
     if (n.vision !== o.vision) { setVision(n.vision); set((s) => ({ fontTick: s.fontTick + 1 })); redrawThumbs() }
+    if (n.lang !== o.lang) { forgetDisplay(); set((s) => ({ fontTick: s.fontTick + 1 })) }
     if (n.grid !== o.grid || n.snap !== o.snap) set({ grid: n.grid, snap: n.snap })
     if (n.finish !== o.finish) set((s) => ({ style: { ...s.style, finish: n.finish } }))
   })
@@ -90,7 +93,7 @@ export const ACTIONS: Action[] = [
   { id: 'lapis', nome: 'Lápis', grupo: 'Ferramentas', keys: ['P'], run: tool('draw') },
   { id: 'texto', nome: 'Texto', grupo: 'Ferramentas', keys: ['T'], run: tool('text') },
   { id: 'borracha', nome: 'Borracha', grupo: 'Ferramentas', keys: ['E'], run: tool('eraser') },
-  ...(Object.keys(SHAPES) as ShapeKind[]).map((k): Action => ({ id: `forma-${k}`, nome: SHAPES[k].nome, grupo: 'Formas', keys: shapeKeys[k] ? [shapeKeys[k]] : undefined, run: tool('shape', k) })),
+  ...(Object.keys(SHAPES) as ShapeKind[]).map((k): Action => ({ id: `forma-${k}`, get nome() { return SHAPES[k].nome }, grupo: 'Formas', keys: shapeKeys[k] ? [shapeKeys[k]] : undefined, run: tool('shape', k) })),
 
   { id: 'diagrama', nome: 'Diagrama por texto…', grupo: 'Inserir', keys: ['Ctrl+M'], run: () => set({ dialog: 'texto' }) },
 
@@ -139,16 +142,19 @@ export const ACTIONS: Action[] = [
   { id: 'zoom-mais', nome: 'Aproximar', grupo: 'Exibir', keys: ['Ctrl+=', 'Ctrl++', 'Ctrl+Shift++'], run: () => zoomAt(cameraOf(get()).z * 1.25) },
   { id: 'zoom-menos', nome: 'Afastar', grupo: 'Exibir', keys: ['Ctrl+-'], run: () => zoomAt(cameraOf(get()).z / 1.25) },
   { id: 'malha', nome: 'Mostrar ou ocultar a malha', grupo: 'Exibir', keys: ['Shift+G'], run: () => setPrefs({ grid: !prefs().grid }) },
-  { id: 'encaixe', nome: 'Ligar ou desligar o encaixe', grupo: 'Exibir', keys: ['Shift+S'], run: () => { setPrefs({ snap: !prefs().snap }); toast(get().snap ? 'Encaixe ligado' : 'Encaixe desligado') } },
+  { id: 'encaixe', nome: 'Ligar ou desligar o encaixe', grupo: 'Exibir', keys: ['Shift+S'], run: () => { setPrefs({ snap: !prefs().snap }); toast(get().snap ? tr('Encaixe ligado') : tr('Encaixe desligado')) } },
   { id: 'biblioteca', nome: 'Mostrar ou ocultar as formas', grupo: 'Exibir', keys: ['S'], run: () => set((s) => ({ drawer: s.drawer === 'formas' ? null : 'formas' })) },
   { id: 'tema', nome: 'Alternar entre pérola e noite', grupo: 'Exibir', keys: ['Shift+D'], run: () => setTheme(get().theme === 'perola' ? 'noite' : 'perola'), home: true },
   { id: 'comandos', nome: 'Buscar comandos e textos', grupo: 'Ajuda', keys: ['Ctrl+K', 'Ctrl+F'], run: () => set({ dialog: 'comandos' }), hidden: true, home: true },
   { id: 'ajustes', nome: 'Configurações…', grupo: 'Ajuda', keys: ['Ctrl+,'], run: () => set({ dialog: 'ajustes' }), home: true },
-  { id: 'sons', nome: 'Ligar ou desligar os sons', grupo: 'Ajuda', keys: ['Shift+M'], run: () => { setSound({ on: !prefs().sound.on }); toast(prefs().sound.on ? 'Sons ligados' : 'Sons desligados') }, home: true },
+  { id: 'sons', nome: 'Ligar ou desligar os sons', grupo: 'Ajuda', keys: ['Shift+M'], run: () => { setSound({ on: !prefs().sound.on }); toast(prefs().sound.on ? tr('Sons ligados') : tr('Sons desligados')) }, home: true },
+  // O nome aparece no idioma para o qual se vai: quem caiu no errado precisa reconhecê-lo.
+  { id: 'idioma', nome: 'Mudar para o inglês', grupo: 'Ajuda', run: () => setPrefs({ lang: getLang() === 'pt' ? 'en' : 'pt' }), home: true },
   { id: 'tutorial', nome: 'Tutorial guiado', grupo: 'Ajuda', run: () => void startTour(), home: true },
   { id: 'ajuda', nome: 'Central de ajuda', grupo: 'Ajuda', keys: ['F1'], run: () => set({ dialog: 'ajuda' }), home: true },
   { id: 'atalhos', nome: 'Atalhos do teclado…', grupo: 'Ajuda', keys: ['?', 'Shift+?'], run: () => set({ dialog: 'ajustes', tab: 'atalhos' }), home: true },
 ]
+localized(ACTIONS, 'nome')
 export const act = Object.fromEntries(ACTIONS.map((a) => [a.id, a])) as Record<string, Action>
 export const canRun = (a: Action) => (get().view === 'board' || !!a.home) && (!a.when || a.when())
 

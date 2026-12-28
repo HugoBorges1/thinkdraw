@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { langFor, localized, setLang, type Lang } from '../i18n'
 import type { Finish } from '../core/types'
 import type { Vision } from '../core/vision'
 import { DEFAULT_SOUND, readSound, type SoundPrefs } from '../sound/events'
@@ -37,6 +38,7 @@ export interface Prefs {
   /** Tamanho de tudo na interface. */
   zoom: number
   tour: 'novo' | 'visto'
+  lang: Lang | 'sistema'
 }
 export const ZOOMS = [0.85, 1, 1.15, 1.3, 1.5]
 /** No Linux, a fonte do sistema muda de uma distribuição para outra: o navegador sabe qual é. */
@@ -49,8 +51,9 @@ export const FACES: Record<string, { nome: string; css: string; sobre: string }>
   // A chave é a de quando só havia Windows: mudá-la apagaria a escolha de quem já usa.
   windows: LINUX ? { nome: 'Fonte do sistema', css: 'system-ui', sobre: 'A do seu Linux' } : { nome: 'Segoe UI', css: '"Segoe UI Variable Text", "Segoe UI"', sobre: 'A do Windows' },
 }
+localized(Object.values(FACES), 'nome', 'sobre')
 const KEY = 'prancheta.ajustes'
-export const DEFAULTS: Prefs = { theme: 'sistema', motion: 'sistema', glass: true, mist: true, splash: true, grid: true, snap: true, wheel: 'mover', finish: 'caneta', sound: DEFAULT_SOUND, keys: {}, names: true, hints: true, face: 'titan', airy: false, contrast: 'normal', vision: 'comum', initials: false, zoom: 1, tour: 'novo' }
+export const DEFAULTS: Prefs = { theme: 'sistema', motion: 'sistema', glass: true, mist: true, splash: true, grid: true, snap: true, wheel: 'mover', finish: 'caneta', sound: DEFAULT_SOUND, keys: {}, names: true, hints: true, face: 'titan', airy: false, contrast: 'normal', vision: 'comum', initials: false, zoom: 1, tour: 'novo', lang: 'sistema' }
 
 const one = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? (v as T) : d)
 const yes = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d)
@@ -68,7 +71,7 @@ export function readPrefs(raw: unknown): Prefs {
     keys: readKeys(v.keys), names: yes(v.names, D.names), hints: yes(v.hints, D.hints), airy: yes(v.airy, D.airy), initials: yes(v.initials, D.initials),
     face: typeof v.face === 'string' && (Object.hasOwn(FACES, v.face) || /^pc:[^"\\<>{};\x00-\x1f]{1,100}$/.test(v.face)) ? v.face : D.face,
     contrast: one(v.contrast, ['normal', 'alto'], D.contrast), vision: one(v.vision, ['comum', 'protanopia', 'deuteranopia', 'tritanopia', 'cinza'], D.vision),
-    zoom: ZOOMS.includes(v.zoom as number) ? (v.zoom as number) : D.zoom, tour: one(v.tour, ['novo', 'visto'], D.tour),
+    zoom: ZOOMS.includes(v.zoom as number) ? (v.zoom as number) : D.zoom, tour: one(v.tour, ['novo', 'visto'], D.tour), lang: one(v.lang, ['pt', 'en', 'sistema'], D.lang),
   }
 }
 
@@ -82,7 +85,11 @@ function stored(): Prefs {
 
 export const usePrefs = create<Prefs>(() => (typeof localStorage === 'undefined' ? DEFAULTS : stored()))
 export const prefs = usePrefs.getState
+export const langNow = (l = prefs().lang) => (l === 'sistema' ? langFor(typeof navigator === 'undefined' ? '' : navigator.language) : l)
+setLang(langNow())
 export function setPrefs(p: Partial<Prefs>) {
+  // Antes do aviso de mudança: quem redesenhar por causa dele já encontra o idioma novo.
+  if (p.lang) setLang(langNow(p.lang))
   usePrefs.setState(p)
   localStorage.setItem(KEY, JSON.stringify(prefs()))
 }

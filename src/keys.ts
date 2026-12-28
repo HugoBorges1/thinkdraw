@@ -1,11 +1,12 @@
 import { prefs, setPrefs } from './state/prefs'
+import { tr } from './i18n'
 
 /** Atalhos de fábrica, registrados por `actions.ts`. As trocas do usuário ficam nas preferências. */
-interface Entry { id: string; nome: string; keys: string[] }
+interface Entry { id: string; keys: string[] }
 let entries: Entry[] = []
 let byId = new Map<string, Entry>()
-export function registerKeys(list: { id: string; nome: string; keys?: string[] }[]) {
-  entries = list.map((a) => ({ id: a.id, nome: a.nome, keys: a.keys ?? [] }))
+export function registerKeys(list: { id: string; keys?: string[] }[]) {
+  entries = list.map((a) => ({ id: a.id, keys: a.keys ?? [] }))
   byId = new Map(entries.map((e) => [e.id, e]))
 }
 
@@ -41,8 +42,8 @@ export function actionOf(combo: string): string | undefined {
 /** Motivo para uma combinação não poder ser usada, ou nulo. */
 export function refusal(combo: string): string | null {
   const key = combo.replace(/^(Ctrl\+|Alt\+|Shift\+)*/, '')
-  if (/^(Escape|Tab| |Arrow\w+)$/.test(key)) return { Escape: 'Esc sempre cancela ou fecha.', Tab: 'Tab passa de um botão para outro.', ' ': 'Espaço move a folha.' }[key] ?? 'As setas movem o que está selecionado.'
-  if (/^Alt\+F4$|^Ctrl\+Alt\+Delete$/.test(combo)) return 'Esta combinação é do sistema.'
+  if (/^(Escape|Tab| |Arrow\w+)$/.test(key)) return { Escape: tr('Esc sempre cancela ou fecha.'), Tab: tr('Tab passa de um botão para outro.'), ' ': tr('Espaço move a folha.') }[key] ?? tr('As setas movem o que está selecionado.')
+  if (/^Alt\+F4$|^Ctrl\+Alt\+Delete$/.test(combo)) return tr('Esta combinação é do sistema.')
   return null
 }
 

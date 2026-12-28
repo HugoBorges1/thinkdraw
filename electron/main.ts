@@ -4,6 +4,7 @@ import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fontKind, fontMeta } from '../src/core/fontfile'
+import { langFor, setLang, tr, type Lang } from '../src/i18n'
 import type { AddedFont, Api, OpenedFile } from './api'
 import { createIconify } from './iconify'
 import { openLibrary, writeSafe } from './library'
@@ -13,7 +14,7 @@ const EXT = 'thinkdraw'
 const OLD = 'prancheta'
 const isBoard = (path: string) => [EXT, OLD].includes(extname(path).slice(1).toLowerCase())
 const titleOf = (path: string) => (isBoard(path) ? basename(path, extname(path)) : basename(path))
-const FILTER = [{ name: 'Board do ThinkDraw', extensions: [EXT, OLD] }]
+const boardFilter = () => [{ name: tr('Board do ThinkDraw'), extensions: [EXT, OLD] }]
 const FORMAT = 'web application/x-prancheta'
 const ID = /^[\w-]{6,64}$/
 const FONT_LIST: string[] = ['local-fonts']
@@ -28,7 +29,7 @@ let dirty = false
 /** Boards se salvam sozinhos: fechar só precisa esperar a gravação. */
 let auto = false
 let waiting = false
-let title = 'Sem título'
+let title = ''
 let closing = false
 let ready = false
 /** Só é possível gravar em arquivos que o usuário escolheu numa janela do sistema. */
@@ -87,7 +88,7 @@ function describe(file: string, bytes: Uint8Array): AddedFont {
 const iconify = createIconify((url, init) => net.fetch(String(url), init))
 
 async function readDoc(path: string): Promise<OpenedFile> {
-  if ((await stat(path)).size > MAX_FILE) throw new Error('O arquivo é grande demais para abrir.')
+  if ((await stat(path)).size > MAX_FILE) throw new Error(tr('O arquivo é grande demais para abrir.'))
   const text = await readFile(path, 'utf8')
   granted.add(path)
   await remember(path)
@@ -156,13 +157,13 @@ function createWindow() {
 
 async function ask(name: string): Promise<'save' | 'discard' | 'cancel'> {
   const { response } = await dialog.showMessageBox(win!, {
-    type: 'question', title: 'ThinkDraw', message: `Salvar as alterações em “${name}”?`, detail: 'Se não salvar, o que você mudou será perdido.',
-    buttons: ['Salvar', 'Não salvar', 'Cancelar'], defaultId: 0, cancelId: 2, noLink: true,
+    type: 'question', title: 'ThinkDraw', message: tr('Salvar as alterações em “{nome}”?', { nome: name }), detail: tr('Se não salvar, o que você mudou será perdido.'),
+    buttons: [tr('Salvar'), tr('Não salvar'), tr('Cancelar')], defaultId: 0, cancelId: 2, noLink: true,
   })
   return (['save', 'discard', 'cancel'] as const)[response]
 }
 
-const safeName = (s: string) => s.replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').trim().slice(0, 120) || 'Desenho'
+const safeName = (s: string) => s.replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').trim().slice(0, 120) || tr('Desenho')
 async function askSave(name: string, ext: string, filters: Electron.FileFilter[]): Promise<string | null> {
   const r = await dialog.showSaveDialog(win!, { defaultPath: `${safeName(name)}.${ext}`, filters })
   if (r.canceled || !r.filePath) return null
@@ -180,7 +181,7 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
       }
     } catch { /* sem rascunho para recuperar */ }
     if (pending) {
-      try { file = await readDoc(pending) } catch (e) { dialog.showErrorBox('ThinkDraw', `Não foi possível abrir ${pending}.\n${(e as Error).message}`) }
+      try { file = await readDoc(pending) } catch (e) { dialog.showErrorBox('ThinkDraw', `${tr('Não foi possível abrir {arquivo}.', { arquivo: pending })}\n${(e as Error).message}`) }
       pending = null
     }
     ready = true
@@ -212,19 +213,19 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
   async fontAdd(name, bytes) {
     await lib()
     const file = basename(name).replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/^[. ]+/, '').slice(-100)
-    if (!FONT_FILE.test(file) || !['sfnt', 'woff', 'woff2'].includes(fontKind(bytes) ?? '')) throw new Error('Este arquivo não é uma fonte TTF, OTF, WOFF ou WOFF2.')
-    if (bytes.byteLength > MAX_FONT) throw new Error('Esta fonte é grande demais. O limite é 40 MB.')
+    if (!FONT_FILE.test(file) || !['sfnt', 'woff', 'woff2'].includes(fontKind(bytes) ?? '')) throw new Error(tr('Este arquivo não é uma fonte TTF, OTF, WOFF ou WOFF2.'))
+    if (bytes.byteLength > MAX_FONT) throw new Error(tr('Esta fonte é grande demais. O limite é 40 MB.'))
     const font = describe(file, bytes), same = (await handlers.fonts()).find((f) => f.ps === font.ps)
     if (same) return same
-    if (existsSync(join(fontDir(), file))) throw new Error(`Já existe outra fonte com o nome de arquivo ${file}.`)
+    if (existsSync(join(fontDir(), file))) throw new Error(tr('Já existe outra fonte com o nome de arquivo {arquivo}.', { arquivo: file }))
     await mkdir(fontDir(), { recursive: true })
     await writeSafe(join(fontDir(), file), bytes)
     return font
   },
   async fontRemove(file) {
     await lib()
-    if (!FONT_FILE.test(file)) throw new Error('Fonte desconhecida.')
-    try { await shell.trashItem(join(fontDir(), file)) } catch (e) { throw new Error('Não foi possível mover esta fonte para a Lixeira.', { cause: e }) }
+    if (!FONT_FILE.test(file)) throw new Error(tr('Fonte desconhecida.'))
+    try { await shell.trashItem(join(fontDir(), file)) } catch (e) { throw new Error(tr('Não foi possível mover esta fonte para a Lixeira.'), { cause: e }) }
   },
   async icons() { return (await lib()).icons() },
   async iconsSave(items) { return (await lib()).saveIcons(items) },
@@ -232,7 +233,7 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
   iconFetch: (id) => iconify.svg(id),
   async thumbSave(id, theme, png) {
     const name = `${id}-${theme}.png`
-    if (!THUMB.test(name) || png.byteLength > 5e6) throw new Error('Miniatura inválida.')
+    if (!THUMB.test(name) || png.byteLength > 5e6) throw new Error(tr('Miniatura inválida.'))
     await mkdir(thumbs(), { recursive: true })
     await writeSafe(join(thumbs(), name), png)
   },
@@ -245,23 +246,23 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
     return out
   },
   async chooseRoot() {
-    const r = await dialog.showOpenDialog(win!, { title: 'Escolha a pasta dos seus boards', defaultPath: existsSync(root) ? root : app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] })
+    const r = await dialog.showOpenDialog(win!, { title: tr('Escolha a pasta dos seus boards'), defaultPath: existsSync(root) ? root : app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] })
     if (r.canceled || !r.filePaths[0]) return null
     await writeSafe(data('config.json'), JSON.stringify({ root: r.filePaths[0] }))
     library = null
     return (await lib()).state()
   },
-  async openRoot() { await lib(); const e = await shell.openPath(root); if (e) throw new Error('Não foi possível abrir a pasta.') },
+  async openRoot() { await lib(); const e = await shell.openPath(root); if (e) throw new Error(tr('Não foi possível abrir a pasta.')) },
   async open() {
-    const r = await dialog.showOpenDialog(win!, { filters: FILTER, properties: ['openFile'] })
+    const r = await dialog.showOpenDialog(win!, { filters: boardFilter(), properties: ['openFile'] })
     return r.canceled || !r.filePaths[0] ? null : readDoc(r.filePaths[0])
   },
   async openRecent(path) {
     const list = await recents()
-    if (!list.includes(path)) throw new Error('Arquivo fora da lista de recentes.')
+    if (!list.includes(path)) throw new Error(tr('Arquivo fora da lista de recentes.'))
     try { return await readDoc(path) } catch {
       await writeSafe(data('recentes.json'), JSON.stringify(list.filter((p) => p !== path)))
-      throw new Error('O arquivo foi movido ou apagado.')
+      throw new Error(tr('O arquivo foi movido ou apagado.'))
     }
   },
   // Os da pasta de boards já aparecem na home.
@@ -271,7 +272,7 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
     return (await recents()).filter(outside).map((path) => ({ path, name: titleOf(path) }))
   },
   async save(path, name, text) {
-    const target = path && granted.has(path) ? path : await askSave(name, EXT, FILTER)
+    const target = path && granted.has(path) ? path : await askSave(name, EXT, boardFilter())
     if (!target) return null
     await writeSafe(target, text)
     granted.add(target)
@@ -279,13 +280,13 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
     return { path: target, name: titleOf(target) }
   },
   async exportFile(name, ext, content) {
-    if (ext !== 'png' && ext !== 'svg') throw new Error('Formato desconhecido.')
-    const target = await askSave(name, ext, [{ name: ext === 'png' ? 'Imagem PNG' : 'Imagem SVG', extensions: [ext] }])
+    if (ext !== 'png' && ext !== 'svg') throw new Error(tr('Formato desconhecido.'))
+    const target = await askSave(name, ext, [{ name: ext === 'png' ? tr('Imagem PNG') : tr('Imagem SVG'), extensions: [ext] }])
     if (target) await writeSafe(target, content)
     return target
   },
   async exportPdf(name, svg, w, h) {
-    const target = await askSave(name, 'pdf', [{ name: 'Documento PDF', extensions: ['pdf'] }])
+    const target = await askSave(name, 'pdf', [{ name: tr('Documento PDF'), extensions: ['pdf'] }])
     if (!target) return null
     const page = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } })
     const tmp = data(`pdf-${process.pid}.html`)
@@ -327,18 +328,19 @@ const handlers: { [K in keyof Omit<Api, 'status' | 'closeNow' | 'onOpenFile' | '
 
 for (const [name, fn] of Object.entries(handlers)) {
   ipcMain.handle(name, (e, ...args) => {
-    if (e.sender !== win?.webContents) throw new Error('Origem desconhecida.')
+    if (e.sender !== win?.webContents) throw new Error(tr('Origem desconhecida.'))
     return (fn as (...a: unknown[]) => unknown)(...args)
   })
 }
 let shown = ''
-ipcMain.on('status', (e, s: { title: string; dirty: boolean; auto: boolean; theme: 'perola' | 'noite'; zoom: number }) => {
+ipcMain.on('status', (e, s: { title: string; dirty: boolean; auto: boolean; theme: 'perola' | 'noite'; zoom: number; lang: Lang }) => {
   if (!win || e.sender !== win.webContents) return
   dirty = s.dirty
   auto = s.auto
   title = s.title
   win.setTitle(`${s.dirty ? '• ' : ''}${s.title} - ThinkDraw`)
-  const theme = s.theme === 'noite' ? 'noite' : 'perola'
+  const theme = s.theme === 'noite' ? 'noite' : 'perola', lang = s.lang === 'en' ? 'en' : 'pt'
+  setLang(lang)
   const zoom = typeof s.zoom === 'number' ? Math.min(1.5, Math.max(0.8, s.zoom)) : 1
   if (zoom !== win.webContents.getZoomFactor()) {
     win.webContents.setZoomFactor(zoom)
@@ -346,11 +348,11 @@ ipcMain.on('status', (e, s: { title: string; dirty: boolean; auto: boolean; them
     const { width, height } = screen.getDisplayMatching(win.getBounds()).workArea
     win.setMinimumSize(Math.min(width, Math.round(860 * zoom)), Math.min(height, Math.round(560 * zoom)))
   }
-  if (`${theme}${zoom}` === shown) return
-  shown = `${theme}${zoom}`
+  if (`${theme}${zoom}${lang}` === shown) return
+  shown = `${theme}${zoom}${lang}`
   win.setTitleBarOverlay({ ...CHROME[theme], height: Math.round(43 * zoom) })
   win.setBackgroundColor(CHROME[theme].color)
-  void writeSafe(data(THEME), JSON.stringify({ theme })).catch(() => {})
+  void writeSafe(data(THEME), JSON.stringify({ theme, lang })).catch(() => {})
 })
 ipcMain.on('closeNow', () => { closing = true; win?.close() })
 
@@ -366,6 +368,9 @@ app.on('window-all-closed', () => app.quit())
 void app.whenReady().then(async () => {
   app.setAppUserModelId('io.github.hugoborges1.prancheta')
   await mkdir(app.getPath('userData'), { recursive: true })
+  // Até a interface dizer o idioma escolhido, vale o da última vez ou o do sistema.
+  setLang(langFor(app.getLocale()))
+  try { const { lang } = JSON.parse(readFileSync(data(THEME), 'utf8')); if (lang === 'pt' || lang === 'en') setLang(lang) } catch { /* primeira vez */ }
   protocol.handle('app', (req) => {
     const path = decodeURIComponent(new URL(req.url).pathname), thumb = path.startsWith('/miniaturas/') ? path.slice(12) : null, font = path.startsWith('/fontes/') ? path.slice(8) : null
     if (font !== null) return FONT_FILE.test(font) && existsSync(join(fontDir(), font)) ? net.fetch(pathToFileURL(join(fontDir(), font)).toString()) : new Response('', { status: 404 })

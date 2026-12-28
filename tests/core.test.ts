@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { build, EXAMPLE, parse } from '../src/core/dsl'
+import { build, example, parse } from '../src/core/dsl'
 import { primsOf } from '../src/core/display'
 import { intersects } from '../src/core/geometry'
 import { clone, fitShape, makeLink, makeShape, makeText, newPage, parseDoc, serialize, translate } from '../src/core/model'
@@ -96,7 +96,7 @@ describe('arquivo', () => {
 
 describe('diagrama por texto', () => {
   it('lê o exemplo', () => {
-    const p = parse(EXAMPLE)
+    const p = parse(example())
     expect(p.errors).toEqual([])
     expect(p.nodes.size).toBe(8)
     expect(p.edges).toHaveLength(7)
@@ -114,7 +114,7 @@ describe('diagrama por texto', () => {
     expect(p.groups).toEqual([{ name: 'Núcleo', items: ['F'] }])
   })
   it('monta sem sobrepor formas e com áreas em volta do conteúdo', () => {
-    for (const els of [build(parse(EXAMPLE)), ...TEMPLATES.slice(0, 2).map((t) => t.make())]) {
+    for (const els of [build(parse(example())), ...TEMPLATES.slice(0, 2).map((t) => t.make())]) {
       const boxes = els.filter((e): e is ShapeEl => e.type === 'shape' && e.kind !== 'boundary')
       boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(intersects(a, b)).toBe(false)))
       for (const f of els) if (f.type === 'shape' && f.kind === 'boundary') expect(f.w).toBeGreaterThan(200)

@@ -7,6 +7,7 @@ import { shapeGeo } from '../core/shapes'
 import { layoutText } from '../core/text'
 import type { El } from '../core/types'
 import { beginGesture, cameraOf, cancelGesture, change, elementsOf, endGesture, get, remove, set, useApp } from '../state/store'
+import { tr } from '../i18n'
 
 type Editable = Exclude<Extract<El, { text: string }>, { type: 'board' }>
 
@@ -61,8 +62,8 @@ function Field({ el }: { el: Editable }) {
   }
   return (
     <textarea
-      ref={ref} className="editor" value={el.text} aria-label="Texto" spellCheck={false} wrap={el.type === 'text' && el.auto ? 'off' : 'soft'}
-      placeholder={el.type === 'text' ? 'Escreva…' : ''}
+      ref={ref} className="editor" value={el.text} aria-label={tr('Texto')} spellCheck={false} wrap={el.type === 'text' && el.auto ? 'off' : 'soft'}
+      placeholder={el.type === 'text' ? tr('Escreva…') : ''}
       onChange={(e) => write(e.target.value)} onBlur={finish}
       onKeyDown={(e) => {
         e.stopPropagation()

@@ -1,3 +1,4 @@
+import { localized } from '../i18n'
 import type { Color, FontName } from './types'
 import { VISIONS, type Vision } from './vision'
 
@@ -16,6 +17,8 @@ export const TONES: Record<string, Tone> = {
   azul: { nome: 'Névoa', perola: ['#456489', '#dbe4ef', '#95acc8'], noite: ['#a2bee2', '#2d3a4d', '#667f9f'] },
   violeta: { nome: 'Lilás', perola: ['#65588d', '#e3dfee', '#aba2c8'], noite: ['#bfb3e2', '#38344a', '#7f769e'] },
 }
+
+localized(Object.values(TONES), 'nome')
 
 export const PAPER: Record<Theme, string> = { perola: '#f3f3f6', noite: '#191b21' }
 
@@ -54,6 +57,8 @@ export const FONTS: Record<string, FontInfo> = {
   texto: { nome: 'Texto', css: 'Barlow, "Segoe UI", sans-serif', line: 1.3 },
   codigo: { nome: 'Código', css: '"JetBrains Mono", Consolas, monospace', line: 1.4 },
 }
+
+localized(Object.values(FONTS), 'nome')
 
 /** Fonte de fora do app: deste computador ou adicionada pelo usuário. */
 export interface OtherFont { ps: string; family: string; style: string }

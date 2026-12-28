@@ -11,6 +11,7 @@ import type { EventId } from '../sound/events'
 import { calm } from './prefs'
 import { keyOf } from '../keys'
 import type { El, Head, Layer, Page, Pt, Rect, Route, ShapeKind, Style } from '../core/types'
+import { mark, tr } from '../i18n'
 
 export type Tool = 'select' | 'hand' | 'shape' | 'text' | 'link' | 'line' | 'draw' | 'eraser'
 export interface Camera { x: number; y: number; z: number }
@@ -71,7 +72,7 @@ export interface State {
 }
 
 const doc = newDoc()
-export const blankDoc = (over: Partial<Current> = {}): Current => ({ id: uid(), name: 'Sem título', folder: '', library: true, stored: false, ...over })
+export const blankDoc = (over: Partial<Current> = {}): Current => ({ id: uid(), name: tr('Sem título'), folder: '', library: true, stored: false, ...over })
 export const useApp = create<State>(() => ({
   view: 'home', home: { tab: 'todos', folder: '', q: '', sort: 'modificado' }, doc: blankDoc(), trail: [], lib: null, icons: null, libError: null, ask: null, pick: null,
   pages: doc.pages, page: doc.pages[0].id, selection: [], past: [], future: [], saved: doc.pages, path: null,
@@ -97,7 +98,7 @@ export const setCamera = (c: Camera) => set((s) => ({ cameras: { ...s.cameras, [
 export const selected = () => { const ids = new Set(get().selection); return elements().filter((e) => ids.has(e.id)) }
 export const isDirty = (s: State) => s.pages !== s.saved
 
-const undoTip = () => { const k = keyOf('desfazer'); return k ? `${k} desfaz.` : 'Dá para desfazer.' }
+const undoTip = () => { const k = keyOf('desfazer'); return k ? tr('{tecla} desfaz.', { tecla: k }) : tr('Dá para desfazer.') }
 let toastId = 0
 export function toast(text: string, bad = false, sound: EventId | null = bad ? 'erro' : 'aviso') {
   const id = ++toastId
@@ -216,9 +217,9 @@ export function ensureLayer(): boolean {
   const s = get(), list = layersOf(s), now = list.find((l) => l.id === activeLayer(s))
   if (now && usable(now)) return true
   const next = list.findLast(usable)
-  if (!next) { toast('Todas as camadas estão bloqueadas ou ocultas. Libere uma para desenhar.', true); return false }
+  if (!next) { toast(tr('Todas as camadas estão bloqueadas ou ocultas. Libere uma para desenhar.'), true); return false }
   set({ layer: { ...s.layer, [s.page]: next.id } })
-  toast(`Desenhando em ${next.name}: a camada de antes está ${now?.hidden ? 'oculta' : 'bloqueada'}.`)
+  toast(tr(now?.hidden ? mark('Desenhando em {nome}: a camada de antes está oculta.') : mark('Desenhando em {nome}: a camada de antes está bloqueada.'), { nome: next.name }))
   return true
 }
 
@@ -252,7 +253,7 @@ export const ungroup = () => patch(get().selection, (e) => { const { group: _, .
 export function toggleLock() {
   const list = selected(), locked = !list.every((e) => e.locked)
   patch(get().selection, (e) => ({ ...e, locked }))
-  toast(locked ? 'Bloqueado. Clique com o botão direito para desbloquear.' : 'Desbloqueado')
+  toast(locked ? tr('Bloqueado. Clique com o botão direito para desbloquear.') : tr('Desbloqueado'))
 }
 
 export function order(to: 'front' | 'back' | 'up' | 'down') {
@@ -304,7 +305,7 @@ export function distribute(axis: 'x' | 'y') {
 export function tidy(flow: Flow) {
   const list = elements(), ids = get().selection.length > 1 ? movers(get().selection) : new Set(list.map((e) => e.id))
   const chosen = list.filter((e) => (ids.has(e.id) || (e.type === 'link' && e.a.id && e.b.id && ids.has(e.a.id) && ids.has(e.b.id))) && isFree(e))
-  if (!chosen.some((e) => e.type === 'link' && e.a.id && e.b.id)) { toast('Ligue as formas com setas antes de organizar.', true); return }
+  if (!chosen.some((e) => e.type === 'link' && e.a.id && e.b.id)) { toast(tr('Ligue as formas com setas antes de organizar.'), true); return }
   // Cada forma pertence à menor área que a contém.
   const areas = chosen.filter((e) => e.type === 'shape' && e.kind === 'boundary').sort((a, b) => a.w * a.h - b.w * b.h)
   const groups = new Map<string, string[]>(), taken = new Set<string>()
@@ -334,8 +335,9 @@ export const pickLayer = (id: string) => set((s) => ({ layer: { ...s.layer, [s.p
 export function addLayer() {
   const s = get(), list = layersOf(s), used = new Set(list.map((l) => l.name)), at = list.findIndex((l) => l.id === activeLayer(s)) + 1
   let n = list.length + 1
-  while (used.has(`Camada ${n}`)) n++
-  const l = newLayer(`Camada ${n}`)
+  const name = () => tr('Camada {n}', { n })
+  while (used.has(name())) n++
+  const l = newLayer(name())
   changeLayers((all) => [...all.slice(0, at), l, ...all.slice(at)], undefined, { layer: { ...s.layer, [s.page]: l.id } })
 }
 export const renameLayer = (id: string, name: string) => { const n = name.trim().slice(0, 80); if (n && n !== layersOf(get()).find((l) => l.id === id)?.name) changeLayers((all) => all.map((l) => (l.id === id ? { ...l, name: n } : l))) }
@@ -350,7 +352,7 @@ export function removeLayer(id: string) {
   if (!l || layersOf(s).length < 2) return
   const list = elements(), scene = Scene.of(list), rest = scene.extract(list.filter((e) => e.layer !== id)), n = list.length - rest.length
   changeLayers((all) => all.filter((x) => x.id !== id), () => rest)
-  toast(n ? `${l.name} apagada com ${n} ${n === 1 ? 'elemento' : 'elementos'}. ${undoTip()}` : `${l.name} apagada`)
+  toast(n ? `${tr(n === 1 ? mark('{nome} apagada com 1 elemento.') : mark('{nome} apagada com {n} elementos.'), { nome: l.name, n })} ${undoTip()}` : tr('{nome} apagada', { nome: l.name }))
 }
 /** Leva elementos para uma camada: ao topo dela ou logo atrás de `behind`. */
 export function moveToLayer(ids: string[], layer: string, behind?: string) {
@@ -370,13 +372,13 @@ export function hideSelection() {
   const ids = new Set(get().selection)
   change((list) => list.map((e) => (ids.has(e.id) ? { ...e, hidden: true } : e)))
   dropLost()
-  toast('Oculto. Para mostrar de novo, use o painel Camadas.')
+  toast(tr('Oculto. Para mostrar de novo, use o painel Camadas.'))
 }
 
 // ---- Páginas ---------------------------------------------------------------
 
 export function addPage(name?: string, list: El[] = []) {
-  const p = newPage(name ?? `Página ${get().pages.length + 1}`, list)
+  const p = newPage(name ?? tr('Página {n}', { n: get().pages.length + 1 }), list)
   changePages((pages) => [...pages, p], { page: p.id, selection: [], editing: null })
 }
 export function removePage(id: string) {
@@ -384,12 +386,12 @@ export function removePage(id: string) {
   if (s.pages.length < 2) return
   const i = s.pages.findIndex((p) => p.id === id), rest = s.pages.filter((p) => p.id !== id)
   changePages(() => rest, { page: s.page === id ? rest[Math.max(0, i - 1)].id : s.page, selection: [], editing: null })
-  toast(`Página apagada. ${undoTip()}`)
+  toast(`${tr('Página apagada.')} ${undoTip()}`)
 }
 export const renamePage = (id: string, name: string) => changePages((l) => l.map((p) => (p.id === id ? { ...p, name } : p)))
 export function duplicatePage(id: string) {
   const s = get(), i = s.pages.findIndex((p) => p.id === id), src = s.pages[i]
-  const p = newPage(src.name + ' (cópia)', clone(src.elements), src.layers)
+  const p = newPage(`${src.name} ${tr('(cópia)')}`, clone(src.elements), src.layers)
   changePages((l) => [...l.slice(0, i + 1), p, ...l.slice(i + 1)], { page: p.id, selection: [] })
 }
 export function movePage(id: string, to: number) {

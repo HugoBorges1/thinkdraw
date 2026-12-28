@@ -92,7 +92,7 @@ export interface Api {
   /** Texto SVG de um ícone da web, ainda não sanitizado. */
   iconFetch(id: string): Promise<string>
 
-  status(s: { title: string; dirty: boolean; auto: boolean; theme: 'perola' | 'noite'; zoom: number }): void
+  status(s: { title: string; dirty: boolean; auto: boolean; theme: 'perola' | 'noite'; zoom: number; lang: 'pt' | 'en' }): void
   closeNow(): void
   onOpenFile(fn: (f: OpenedFile) => void): void
   onSaveAndClose(fn: () => void): void

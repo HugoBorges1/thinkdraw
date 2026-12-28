@@ -11,6 +11,7 @@ import { VEC } from '../core/router'
 import { boardCard } from '../core/display'
 import { openBoard, targetOf } from '../boards'
 import type { BoxEl, DrawEl, El, End, LinkEl, Pt, Rect, ShapeEl, ShapeKind, TextEl } from '../core/types'
+import { tr } from '../i18n'
 import {
   beginGesture, camera, cameraOf, cancelGesture, change, elements, elementsOf, endGesture, ensureLayer, get, insert, movers, remove, selected, set, setCamera,
   toWorld, useApp, viewport, withGroups, zoomAt, type State,
@@ -223,7 +224,7 @@ export class Board {
         ctx.strokeRect(p2.x - 4.5, p2.y - 4, 4.6, 4.6)
         ctx.beginPath(); ctx.arc(p2.x + 2.3, p2.y + 2.2, 2.7, 0, 7); ctx.stroke()
         const flat = q.dir === 'e' || q.dir === 'w', c0 = first ? p : p2
-        this.tip(ctx, first && q.el.type !== 'board' ? 'Criar igual' : 'Escolher forma', flat ? { x: c0.x, y: c0.y - 26 } : { x: c0.x + 18, y: c0.y }, flat ? 'center' : 'left')
+        this.tip(ctx, first && q.el.type !== 'board' ? tr('Criar igual') : tr('Escolher forma'), flat ? { x: c0.x, y: c0.y - 26 } : { x: c0.x + 18, y: c0.y }, flat ? 'center' : 'left')
         ctx.restore()
       }
     }
@@ -244,7 +245,7 @@ export class Board {
       ctx.strokeStyle = near ? paper : accent; ctx.lineWidth = 1.6
       ctx.beginPath(); ctx.moveTo(p.x - 3.2, p.y + 3.2); ctx.lineTo(p.x + 3.2, p.y - 3.2); ctx.moveTo(p.x - 1.4, p.y - 3.4); ctx.lineTo(p.x + 3.4, p.y - 3.4); ctx.lineTo(p.x + 3.4, p.y + 1.4); ctx.stroke()
       if (near) {
-        const name = boardCard(b.board)?.name ?? 'Board não encontrado'
+        const name = boardCard(b.board)?.name ?? tr('Board não encontrado')
         this.tip(ctx, name, { x: p.x, y: p.y - 30 }, 'center')
       }
       ctx.restore()

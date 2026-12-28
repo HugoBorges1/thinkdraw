@@ -11,6 +11,7 @@ import type { Theme } from './core/palette'
 import { toSvg, visualBounds } from './core/svg'
 import type { El, ImageEl, Pt } from './core/types'
 import { elements, get, insert, picked, remove, toast, viewCenter } from './state/store'
+import { mark, tr } from './i18n'
 
 // ---- Área de transferência ---------------------------------------------------
 
@@ -29,13 +30,13 @@ export const copyPng = () => attempt(async () => {
   if (!list.some((e) => !e.off)) return
   const png = await toPng(list, { scale: 2, theme: get().theme, background: true })
   await bridge.copyPng(new Uint8Array(await png.arrayBuffer()))
-  toast('Imagem copiada')
+  toast(tr('Imagem copiada'))
 })
 
 async function addImage(src: string, at: Pt) {
   const img = new Image()
   img.src = src
-  try { await img.decode() } catch { throw new Error('Não foi possível ler esta imagem.') }
+  try { await img.decode() } catch { throw new Error(tr('Não foi possível ler esta imagem.')) }
   const k = Math.min(1, 640 / Math.max(img.naturalWidth, img.naturalHeight, 1)), w = (img.naturalWidth || 200) * k, h = (img.naturalHeight || 200) * k
   const e: ImageEl = { ...BASE_STYLE, id: uid(), type: 'image', src, x: at.x - w / 2, y: at.y - h / 2, w, h, angle: 0, seed: newSeed() }
   insert([e])
@@ -61,7 +62,7 @@ export const dropFiles = (files: File[], at: Pt) => attempt(async () => {
       await adoptPages(f.name.replace(/\.(thinkdraw|prancheta)$/i, ''), parseDoc(await f.text()).pages)
       return
     }
-    if (!/^image\/(png|jpeg|gif|webp|svg\+xml)$/.test(f.type)) { toast(`${f.name}: só dá para soltar imagens e boards do ThinkDraw.`, true); continue }
+    if (!/^image\/(png|jpeg|gif|webp|svg\+xml)$/.test(f.type)) { toast(tr('{nome}: só dá para soltar imagens e boards do ThinkDraw.', { nome: f.name }), true); continue }
     const src = await new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = no; r.readAsDataURL(f) })
     await addImage(src, at)
     at = { x: at.x + 30, y: at.y + 30 }
@@ -87,7 +88,7 @@ export async function inlineImages(list: readonly El[], theme: Theme): Promise<M
 export interface ExportOptions { format: 'png' | 'svg' | 'pdf'; scale: number; background: boolean; theme: Theme; onlySelection: boolean }
 export async function exportDrawing(o: ExportOptions): Promise<boolean> {
   const list = o.onlySelection ? picked() : elements()
-  if (!list.some((e) => !e.off)) { toast(list.length ? 'Tudo nesta página está oculto. Mostre uma camada antes de exportar.' : 'A página está vazia. Desenhe algo antes de exportar.', true); return false }
+  if (!list.some((e) => !e.off)) { toast(list.length ? tr('Tudo nesta página está oculto. Mostre uma camada antes de exportar.') : tr('A página está vazia. Desenhe algo antes de exportar.'), true); return false }
   const s = get(), page = s.pages.find((p) => p.id === s.page)!.name
   const name = s.pages.length > 1 ? `${s.doc.name} - ${page}` : s.doc.name
   try {
@@ -99,8 +100,8 @@ export async function exportDrawing(o: ExportOptions): Promise<boolean> {
       const { svg, w, h } = toSvg(list, { theme: o.theme, background: o.background, css: fonts.css, inline: await inlineImages(list, o.theme) })
       path = o.format === 'svg' ? await bridge.exportFile(name, 'svg', svg) : await bridge.exportPdf(name, svg, w, h)
     }
-    if (path) { toast(missing.length ? `Exportado. ${missing.join(', ')}: ${missing.length > 1 ? 'estas fontes não podem' : 'esta fonte não pode'} ir dentro do SVG e só ${missing.length > 1 ? 'aparecem' : 'aparece'} onde ${missing.length > 1 ? 'estiverem instaladas' : 'estiver instalada'}.` : 'Exportado', false, 'exportar'); void bridge.reveal(path) }
+    if (path) { toast(!missing.length ? tr('Exportado') : tr(missing.length > 1 ? mark('Exportado. {fontes}: estas fontes não podem ir dentro do SVG e só aparecem onde estiverem instaladas.') : mark('Exportado. {fontes}: esta fonte não pode ir dentro do SVG e só aparece onde estiver instalada.'), { fontes: missing.join(', ') }), false, 'exportar'); void bridge.reveal(path) }
     return !!path
-  } catch (e) { toast(`Não foi possível exportar. ${message(e)}`, true); return false }
+  } catch (e) { toast(tr('Não foi possível exportar. {motivo}', { motivo: message(e) }), true); return false }
 }
 

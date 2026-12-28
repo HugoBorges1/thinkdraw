@@ -14,9 +14,12 @@ export const Mark = () => (
  * Abertura: a lâmpada se desenha e acende junto com o último acorde da música.
  * Não segura ninguém: a home já está pronta por baixo, e qualquer clique ou tecla encerra a cena.
  */
+let seen = false
 export function Splash() {
-  const [stage, setStage] = useState<'show' | 'leave' | 'gone'>(prefs().splash && !calm() ? 'show' : 'gone')
+  const [stage, setStage] = useState<'show' | 'leave' | 'gone'>(!seen && prefs().splash && !calm() ? 'show' : 'gone')
   useEffect(() => {
+    // Uma vez por sessão: trocar o idioma remonta a janela e não é abrir o app.
+    seen = true
     if (stage === 'gone') return
     if (stage === 'leave') { const t = setTimeout(() => setStage('gone'), 320); return () => clearTimeout(t) }
     const t = setTimeout(() => setStage('leave'), 2150), skip = () => setStage('gone')

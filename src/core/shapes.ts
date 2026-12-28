@@ -1,3 +1,4 @@
+import { localized } from '../i18n'
 import type { Pt, Rect, ShapeKind } from './types'
 
 export interface ShapeGeo {
@@ -55,6 +56,8 @@ export const SHAPES: Record<ShapeKind, ShapeInfo> = {
   globe: { nome: 'Rede', grupo: 'Arquitetura', w: 80, h: 80, below: true, busca: 'globo internet cdn dns' },
   boundary: { nome: 'Área', grupo: 'Arquitetura', w: 420, h: 280, busca: 'limite grupo sistema vpc quadro' },
 }
+
+localized(Object.values(SHAPES), 'nome', 'busca')
 
 const n = (v: number) => Math.round(v * 100) / 100
 const poly = (pts: Pt[]) => 'M' + pts.map((p) => `${n(p.x)} ${n(p.y)}`).join('L') + 'Z'

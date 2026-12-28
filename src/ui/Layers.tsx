@@ -7,6 +7,7 @@ import type { El, Layer } from '../core/types'
 import { activeLayer, addLayer, elementsOf, get, layersOf, moveLayer, moveToLayer, pickLayer, removeLayer, renameLayer, select, set, toggleElement, toggleLayer, useApp, withGroups } from '../state/store'
 import { useFlip } from './motion'
 import type { MenuState } from './parts'
+import { mark, tr } from '../i18n'
 
 const LAYER = 'application/x-prancheta-camada', OBJECT = 'application/x-prancheta-objeto'
 /** Acima disso a lista de uma camada mostra só os primeiros: ninguém acha nada rolando milhares de linhas. */
@@ -14,9 +15,9 @@ const MANY = 200
 
 function labelOf(e: El): string {
   const text = 'text' in e ? e.text.replace(/\s+/g, ' ').trim() : ''
-  if (e.type === 'board') return `Portal: ${boardCard(e.board)?.name ?? text}`
+  if (e.type === 'board') return tr('Portal: {nome}', { nome: boardCard(e.board)?.name ?? text })
   if (text) return text.slice(0, 60)
-  return e.type === 'shape' ? SHAPES[e.kind].nome : { text: 'Texto', draw: 'Desenho livre', image: 'Imagem', icon: 'Ícone', link: 'Conector' }[e.type]
+  return e.type === 'shape' ? SHAPES[e.kind].nome : { text: tr('Texto'), draw: tr('Desenho livre'), image: tr('Imagem'), icon: tr('Ícone'), link: tr('Conector') }[e.type]
 }
 
 export function Layers({ openMenu }: { openMenu: (m: MenuState) => void }) {
@@ -44,11 +45,11 @@ export function Layers({ openMenu }: { openMenu: (m: MenuState) => void }) {
     const i = layers.indexOf(l)
     openMenu({
       x, y, items: [], extra: [
-        ...(selection.length ? [{ nome: 'Trazer a seleção para cá', run: () => moveToLayer(get().selection, l.id) }, null] : []),
-        { nome: 'Renomear', run: () => setNaming(l.id) },
-        ...(i < layers.length - 1 ? [{ nome: 'Subir', run: () => moveLayer(l.id, i + 1) }] : []), ...(i > 0 ? [{ nome: 'Descer', run: () => moveLayer(l.id, i - 1) }] : []),
-        { nome: 'Selecionar tudo nela', run: () => set({ selection: elementsOf(get()).filter((e) => e.layer === l.id && !e.off && !e.held && !e.locked).map((e) => e.id), tool: 'select' }) },
-        ...(layers.length > 1 ? [null, { nome: 'Apagar camada', run: () => removeLayer(l.id) }] : []),
+        ...(selection.length ? [{ nome: tr('Trazer a seleção para cá'), run: () => moveToLayer(get().selection, l.id) }, null] : []),
+        { nome: tr('Renomear'), run: () => setNaming(l.id) },
+        ...(i < layers.length - 1 ? [{ nome: tr('Subir'), run: () => moveLayer(l.id, i + 1) }] : []), ...(i > 0 ? [{ nome: tr('Descer'), run: () => moveLayer(l.id, i - 1) }] : []),
+        { nome: tr('Selecionar tudo nela'), run: () => set({ selection: elementsOf(get()).filter((e) => e.layer === l.id && !e.off && !e.held && !e.locked).map((e) => e.id), tool: 'select' }) },
+        ...(layers.length > 1 ? [null, { nome: tr('Apagar camada'), run: () => removeLayer(l.id) }] : []),
       ],
     })
   }
@@ -64,34 +65,34 @@ export function Layers({ openMenu }: { openMenu: (m: MenuState) => void }) {
   }
   return (
     <>
-      <div className="lib-list layers" ref={tree} role="tree" aria-label="Camadas, da frente para o fundo">
+      <div className="lib-list layers" ref={tree} role="tree" aria-label={tr('Camadas, da frente para o fundo')}>
         {top.map((l) => {
           const items = by.get(l.id) ?? [], shown = open[l.id] ?? l.id === active
           return (
             <section key={l.id} data-flip={l.id} className={`${l.id === active ? 'active' : ''} ${over === l.id ? 'over' : ''} ${l.hidden ? 'dim' : ''}`} {...drop(l)}>
               <div className="layer" role="treeitem" aria-selected={l.id === active} aria-expanded={shown} draggable={naming !== l.id} onDragStart={(e) => { e.dataTransfer.setData(LAYER, l.id); e.dataTransfer.effectAllowed = 'move' }} onContextMenu={(e) => { e.preventDefault(); menu(l, e.clientX, e.clientY) }}>
-                <button type="button" className="twist" aria-label={shown ? `Recolher ${l.name}` : `Mostrar o que há em ${l.name}`} onClick={() => setOpen({ ...open, [l.id]: !shown })}><ChevronRight size={14} /></button>
+                <button type="button" className="twist" aria-label={tr(shown ? mark('Recolher {nome}') : mark('Mostrar o que há em {nome}'), { nome: l.name })} onClick={() => setOpen({ ...open, [l.id]: !shown })}><ChevronRight size={14} /></button>
                 {naming === l.id
-                  ? <input autoFocus defaultValue={l.name} maxLength={80} aria-label="Nome da camada" onFocus={(e) => e.target.select()} onBlur={(e) => { setNaming(null); renameLayer(l.id, e.target.value) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = l.name; e.currentTarget.blur() } }} />
-                  : <button type="button" className="name" title="Clique para desenhar nesta camada. Duplo clique renomeia." onClick={() => pickLayer(l.id)} onDoubleClick={() => setNaming(l.id)}><span>{l.name}</span><small>{items.length}</small></button>}
-                <button type="button" className="flag more" aria-label={`Mais opções de ${l.name}`} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menu(l, r.left, r.bottom + 4) }}><MoreHorizontal size={14} /></button>
-                <button type="button" className="flag" aria-pressed={!!l.locked} aria-label={l.locked ? `Desbloquear ${l.name}` : `Bloquear ${l.name}`} title={l.locked ? 'Desbloquear' : 'Bloquear'} onClick={() => toggleLayer(l.id, 'locked')}>{l.locked ? <Lock size={13} /> : <LockOpen size={13} />}</button>
-                <button type="button" className="flag" aria-pressed={!!l.hidden} aria-label={l.hidden ? `Mostrar ${l.name}` : `Ocultar ${l.name}`} title={l.hidden ? 'Mostrar' : 'Ocultar'} onClick={() => toggleLayer(l.id, 'hidden')}>{l.hidden ? <EyeOff size={14} /> : <Eye size={14} />}</button>
+                  ? <input autoFocus defaultValue={l.name} maxLength={80} aria-label={tr('Nome da camada')} onFocus={(e) => e.target.select()} onBlur={(e) => { setNaming(null); renameLayer(l.id, e.target.value) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = l.name; e.currentTarget.blur() } }} />
+                  : <button type="button" className="name" title={tr('Clique para desenhar nesta camada. Duplo clique renomeia.')} onClick={() => pickLayer(l.id)} onDoubleClick={() => setNaming(l.id)}><span>{l.name}</span><small>{items.length}</small></button>}
+                <button type="button" className="flag more" aria-label={tr('Mais opções de {nome}', { nome: l.name })} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menu(l, r.left, r.bottom + 4) }}><MoreHorizontal size={14} /></button>
+                <button type="button" className="flag" aria-pressed={!!l.locked} aria-label={tr(l.locked ? mark('Desbloquear {nome}') : mark('Bloquear {nome}'), { nome: l.name })} title={l.locked ? tr('Desbloquear') : tr('Bloquear')} onClick={() => toggleLayer(l.id, 'locked')}>{l.locked ? <Lock size={13} /> : <LockOpen size={13} />}</button>
+                <button type="button" className="flag" aria-pressed={!!l.hidden} aria-label={tr(l.hidden ? mark('Mostrar {nome}') : mark('Ocultar {nome}'), { nome: l.name })} title={l.hidden ? tr('Mostrar') : tr('Ocultar')} onClick={() => toggleLayer(l.id, 'hidden')}>{l.hidden ? <EyeOff size={14} /> : <Eye size={14} />}</button>
               </div>
               {shown && items.slice(0, MANY).map((e) => (
                 <div key={e.id} data-flip={e.id} className={`object ${over === e.id ? 'over' : ''} ${e.off ? 'dim' : ''}`} role="treeitem" aria-selected={picks.has(e.id)} draggable onDragStart={(ev) => { ev.stopPropagation(); ev.dataTransfer.setData(OBJECT, (picks.has(e.id) ? selection : [e.id]).join()); ev.dataTransfer.effectAllowed = 'move' }} {...drop(l, e.id)}>
                   <button type="button" className="name" onClick={(ev) => pick(ev, e, l)}><span>{labelOf(e)}</span></button>
-                  <button type="button" className="flag" aria-pressed={!!e.locked} aria-label={e.locked ? 'Desbloquear' : 'Bloquear'} onClick={() => toggleElement(e.id, 'locked')}>{e.locked ? <Lock size={12} /> : <LockOpen size={12} />}</button>
-                  <button type="button" className="flag" aria-pressed={!!e.hidden} aria-label={e.hidden ? 'Mostrar' : 'Ocultar'} onClick={() => toggleElement(e.id, 'hidden')}>{e.hidden ? <EyeOff size={13} /> : <Eye size={13} />}</button>
+                  <button type="button" className="flag" aria-pressed={!!e.locked} aria-label={e.locked ? tr('Desbloquear') : tr('Bloquear')} onClick={() => toggleElement(e.id, 'locked')}>{e.locked ? <Lock size={12} /> : <LockOpen size={12} />}</button>
+                  <button type="button" className="flag" aria-pressed={!!e.hidden} aria-label={e.hidden ? tr('Mostrar') : tr('Ocultar')} onClick={() => toggleElement(e.id, 'hidden')}>{e.hidden ? <EyeOff size={13} /> : <Eye size={13} />}</button>
                 </div>
               ))}
-              {shown && items.length > MANY && <p className="hint">E mais {items.length - MANY}. Use a busca{keyOf('comandos') && ` (${keyOf('comandos')})`} para achar um elemento pelo texto.</p>}
-              {shown && !items.length && <p className="hint">Camada vazia.</p>}
+              {shown && items.length > MANY && <p className="hint">{tr(keyOf('comandos') ? mark('E mais {n}. Use a busca ({tecla}) para achar um elemento pelo texto.') : mark('E mais {n}. Use a busca para achar um elemento pelo texto.'), { n: items.length - MANY, tecla: keyOf('comandos') })}</p>}
+              {shown && !items.length && <p className="hint">{tr('Camada vazia.')}</p>}
             </section>
           )
         })}
       </div>
-      <div className="lib-foot"><button type="button" className="soft" onClick={addLayer}><Plus size={14} />Nova camada</button></div>
+      <div className="lib-foot"><button type="button" className="soft" onClick={addLayer}><Plus size={14} />{tr('Nova camada')}</button></div>
     </>
   )
 }

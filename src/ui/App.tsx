@@ -1,11 +1,11 @@
-import { ArrowLeft, ChevronDown, ChevronLeft, CircleHelp, Download, Maximize, Minus, Plus, Search, Settings, TriangleAlert, Waypoints } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronLeft, CircleHelp, Download, Languages, Maximize, Minus, Plus, Search, Settings, TriangleAlert, Waypoints } from 'lucide-react'
 import { Component, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { BoardInfo } from '../../electron/api'
 import { act, handleKey } from '../actions'
 import { openBoard } from '../boards'
 import { neighbours } from '../core/graph'
 import { keyOf } from '../keys'
-import { usePrefs } from '../state/prefs'
+import { langNow, usePrefs } from '../state/prefs'
 import { SHAPES } from '../core/shapes'
 import { plain } from '../core/text'
 import type { ShapeKind } from '../core/types'
@@ -27,11 +27,12 @@ import { useLeave } from './motion'
 import { ShapePicker } from './ShapePicker'
 import { Mark, Splash } from './Splash'
 import { IconButton, Menu, ShapeIcon, Thumb, type MenuState } from './parts'
+import { getLang, tr } from '../i18n'
 
 const DRAG = 'application/x-prancheta-forma'
 
 export function App() {
-  const view = useApp((s) => s.view), toast = useApp((s) => s.toast)
+  const view = useApp((s) => s.view), toast = useApp((s) => s.toast), lang = usePrefs((p) => langNow(p.lang))
   const [menu, setMenu] = useState<MenuState | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   useEffect(() => {
@@ -47,7 +48,8 @@ export function App() {
     return () => { removeEventListener('focus', awake); removeEventListener('blur', awake); removeEventListener('keydown', key) }
   }, [])
   return (
-    <div className={`app ${view}`}>
+    // Trocar o idioma remonta a janela inteira: nenhum texto fica para trás. O que está aberto vive no estado e continua.
+    <div key={lang} className={`app ${view}`}>
       <TitleBar openMenu={setMenu} />
       <Safe key={view}>{view === 'home' ? <Home openMenu={setMenu} /> : <Workspace openMenu={setMenu} />}</Safe>
       {toast && <Toast key={toast.id} text={toast.text} bad={toast.bad} />}
@@ -69,9 +71,9 @@ class Safe extends Component<{ children: ReactNode }, { error: Error | null }> {
     const back = (home: boolean) => { set({ dialog: null, ask: null, pick: null, editing: null, ...(home ? { view: 'home' as const } : {}) }); this.setState({ error: null }) }
     return (
       <div className="broken" role="alert">
-        <h1>Algo quebrou ao desenhar esta tela</h1>
-        <p>O arquivo continua no disco como estava na última gravação. Detalhe técnico: {this.state.error.message}</p>
-        <div><button type="button" className="primary" onClick={() => back(true)}>Voltar aos boards</button><button type="button" className="soft" onClick={() => back(false)}>Tentar de novo</button></div>
+        <h1>{tr('Algo quebrou ao desenhar esta tela')}</h1>
+        <p>{tr('O arquivo continua no disco como estava na última gravação. Detalhe técnico: {motivo}', { motivo: this.state.error.message })}</p>
+        <div><button type="button" className="primary" onClick={() => back(true)}>{tr('Voltar aos boards')}</button><button type="button" className="soft" onClick={() => back(false)}>{tr('Tentar de novo')}</button></div>
       </div>
     )
   }
@@ -92,7 +94,7 @@ function Workspace({ openMenu }: { openMenu: (m: MenuState) => void }) {
     b.onChoose = setChoosing
     b.onMenu = ({ x, y }) => openMenu({
       x, y,
-      extra: get().selection.length && layersOf(get()).length > 1 ? layersOf(get()).toReversed().filter((l) => !l.hidden && !l.locked && elementsOf(get()).some((e) => e.layer !== l.id && get().selection.includes(e.id))).map((l) => ({ nome: `Mover para ${l.name}`, run: () => moveToLayer(get().selection, l.id) })) : [],
+      extra: get().selection.length && layersOf(get()).length > 1 ? layersOf(get()).toReversed().filter((l) => !l.hidden && !l.locked && elementsOf(get()).some((e) => e.layer !== l.id && get().selection.includes(e.id))).map((l) => ({ nome: tr('Mover para {nome}', { nome: l.name }), run: () => moveToLayer(get().selection, l.id) })) : [],
       items: get().selection.length
         ? ['editar-texto', 'seguir', 'ligar', 'desligar', null, 'recortar', 'copiar', 'colar', 'duplicar', 'copiar-png', 'guardar-selecao', null, 'copiar-estilo', 'colar-estilo', null, 'frente', 'avancar', 'recuar', 'fundo', null, 'agrupar', 'desagrupar', 'bloquear', 'ocultar', null, 'apagar']
         : ['colar', 'tudo', null, 'modelo', 'portal', 'organizar-lr', 'organizar-tb', null, 'ver-tudo', 'malha', 'encaixe', 'tema', null, 'copiar-png', 'creditos', 'exportar'],
@@ -129,7 +131,7 @@ function Workspace({ openMenu }: { openMenu: (m: MenuState) => void }) {
       <main>
         <Rail />
         <div className="stage" ref={root} onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' }} onDrop={drop}>
-          <canvas ref={base} /><canvas ref={top} aria-label="Quadro de desenho" />
+          <canvas ref={base} /><canvas ref={top} aria-label={tr('Quadro de desenho')} />
           <Editor />
           <Library openMenu={openMenu} />
           <Inspector openMenu={openMenu} />
@@ -145,19 +147,19 @@ function TitleBar({ openMenu }: { openMenu: (m: MenuState) => void }) {
   const view = useApp((s) => s.view)
   usePrefs((p) => p.keys)
   const gear = <>
-    <button type="button" className="icon-btn" aria-label="Ajuda" aria-haspopup="menu" title="Ajuda" data-tecla={keyOf('ajuda')} data-sobre="Tutorial, símbolos e atalhos." onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openMenu({ x: r.left - 120, y: r.bottom + 4, items: ['tutorial', 'ajuda', 'atalhos'] }) }}><CircleHelp size={17} /></button>
-    <IconButton label="Configurações" acao="ajustes" sobre="Aparência, acessibilidade, sons, atalhos e pasta."><Settings size={17} /></IconButton>
+    <button type="button" className="icon-btn" aria-label={tr('Ajuda')} aria-haspopup="menu" title={tr('Ajuda')} data-tecla={keyOf('ajuda')} data-sobre={tr('Tutorial, símbolos e atalhos.')} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openMenu({ x: r.left - 120, y: r.bottom + 4, items: ['tutorial', 'ajuda', 'atalhos'] }) }}><CircleHelp size={17} /></button>
+    <IconButton label={tr('Configurações')} acao="ajustes" sobre={tr('Aparência, acessibilidade, sons, atalhos e pasta.')}><Settings size={17} /></IconButton>
   </>
-  if (view === 'home') return <header className="titlebar"><span className="brand still"><Mark />ThinkDraw</span><span /><span /><div className="actions">{gear}</div></header>
+  if (view === 'home') return <header className="titlebar"><span className="brand still"><Mark />ThinkDraw</span><span /><span /><div className="actions"><button type="button" className="soft lang" title={act.idioma.nome} onClick={act.idioma.run}><Languages size={15} /><span lang={getLang() === 'pt' ? 'en' : 'pt-BR'}>{getLang() === 'pt' ? 'English' : 'Português'}</span></button>{gear}</div></header>
   return (
     <header className="titlebar">
       <Trail openMenu={openMenu} />
       <span />
-      <button type="button" className="search" onClick={act.comandos.run}><Search size={14} /><span>Buscar</span><kbd>{keyOf('comandos')}</kbd></button>
+      <button type="button" className="search" onClick={act.comandos.run}><Search size={14} /><span>{tr('Buscar')}</span><kbd>{keyOf('comandos')}</kbd></button>
       <div className="actions">
         {gear}
         <Ties />
-        <button type="button" className="primary" onClick={act.exportar.run} title="Exportar" data-tecla={keyOf('exportar')} data-sobre="Gera PNG, SVG ou PDF."><Download size={15} /><span>Exportar</span></button>
+        <button type="button" className="primary" onClick={act.exportar.run} title={tr('Exportar')} data-tecla={keyOf('exportar')} data-sobre={tr('Gera PNG, SVG ou PDF.')}><Download size={15} /><span>{tr('Exportar')}</span></button>
       </div>
     </header>
   )
@@ -173,11 +175,11 @@ function Trail({ openMenu }: { openMenu: (m: MenuState) => void }) {
     })
   }
   return (
-    <nav className="trail" aria-label="Caminho">
-      <button type="button" className="back" title="Voltar para Meus boards" data-tecla={keyOf('inicio')} data-sobre="Este board se salva sozinho." onClick={act.inicio.run}><ArrowLeft size={16} />Boards</button><i>/</i>
+    <nav className="trail" aria-label={tr('Caminho')}>
+      <button type="button" className="back" title={tr('Voltar para Meus boards')} data-tecla={keyOf('inicio')} data-sobre={tr('Este board se salva sozinho.')} onClick={act.inicio.run}><ArrowLeft size={16} />{tr('Boards')}</button><i>/</i>
       {trail.slice(-2).map((t) => <span key={t.id}><button type="button" className="step" onClick={() => void openBoard(t.id)}>{t.name}</button><i>/</i></span>)}
       <button type="button" className="docname" aria-haspopup="menu" onClick={open}><span>{doc.name}</span><ChevronDown size={13} /></button>
-      {!doc.library && <em className="state">{dirty ? 'não salvo' : 'arquivo avulso'}</em>}
+      {!doc.library && <em className="state">{dirty ? tr('não salvo') : tr('arquivo avulso')}</em>}
     </nav>
   )
 }
@@ -203,16 +205,16 @@ function Ties() {
   const row = (b: BoardInfo, note = '') => <button key={b.id + note} type="button" onClick={() => void openBoard(b.id)}><Thumb board={b} /><span>{b.name}</span>{note && <small>{note}</small>}</button>
   return (
     <div className="ties-box" ref={box}>
-      <button type="button" className="soft" aria-expanded={open} onClick={() => setOpen(!open)}><Waypoints size={15} /><span>Conexões</span>{total > 0 && <b>{total}</b>}</button>
+      <button type="button" className="soft" aria-expanded={open} onClick={() => setOpen(!open)}><Waypoints size={15} /><span>{tr('Conexões')}</span>{total > 0 && <b>{total}</b>}</button>
       {open && (
-        <Popover label="Conexões deste board">
-          {n.to.length > 0 && <section><h2>Daqui para</h2>{n.to.map((b) => row(b))}</section>}
-          {n.from.length > 0 && <section><h2>Chegam aqui</h2>{n.from.map((b) => row(b))}</section>}
-          {n.made.length > 0 && <section><h2>Ligados no mapa</h2>{n.made.map((m) => row(m.board, m.relation.text || ' '))}</section>}
-          {!total && <p className="hint">Este board ainda não tem conexões. Coloque um portal no desenho ou ligue os dois no mapa.</p>}
+        <Popover label={tr('Conexões deste board')}>
+          {n.to.length > 0 && <section><h2>{tr('Daqui para')}</h2>{n.to.map((b) => row(b))}</section>}
+          {n.from.length > 0 && <section><h2>{tr('Chegam aqui')}</h2>{n.from.map((b) => row(b))}</section>}
+          {n.made.length > 0 && <section><h2>{tr('Ligados no mapa')}</h2>{n.made.map((m) => row(m.board, m.relation.text || ' '))}</section>}
+          {!total && <p className="hint">{tr('Este board ainda não tem conexões. Coloque um portal no desenho ou ligue os dois no mapa.')}</p>}
           <footer>
-            <button type="button" className="soft" onClick={() => { setOpen(false); act.portal.run() }}>Colocar portal</button>
-            <button type="button" className="soft" onClick={() => { setOpen(false); act.mapa.run() }}>Abrir mapa</button>
+            <button type="button" className="soft" onClick={() => { setOpen(false); act.portal.run() }}>{tr('Colocar portal')}</button>
+            <button type="button" className="soft" onClick={() => { setOpen(false); act.mapa.run() }}>{tr('Abrir mapa')}</button>
           </footer>
         </Popover>
       )}
@@ -228,16 +230,16 @@ const DRAWERS: Record<string, Drawer> = { biblioteca: 'formas', icones: 'icones'
 function Rail() {
   const tool = useApp((s) => s.tool), shape = useApp((s) => s.shape), drawer = useApp((s) => s.drawer), past = useApp((s) => s.past.length), future = useApp((s) => s.future.length)
   return (
-    <nav className="rail" aria-label="Barra lateral">
-      <div role="group" aria-label="Painéis">{PANELS.map((p) => <Item key={p.nome} id={p.acao!} sign={p} active={DRAWERS[p.acao!] ? drawer === DRAWERS[p.acao!] : undefined} />)}</div>
+    <nav className="rail" aria-label={tr('Barra lateral')}>
+      <div role="group" aria-label={tr('Painéis')}>{PANELS.map((p) => <Item key={p.nome} id={p.acao!} sign={p} active={DRAWERS[p.acao!] ? drawer === DRAWERS[p.acao!] : undefined} />)}</div>
       <hr />
-      <div role="group" aria-label="Ferramentas">
+      <div role="group" aria-label={tr('Ferramentas')}>
         {(Object.keys(TOOLS_SIGNS) as (keyof typeof TOOLS_SIGNS)[]).map((t) => t === 'shape'
           ? <Item key={t} id={t} sign={{ ...TOOLS_SIGNS.shape, icon: <ShapeIcon kind={shape} size={21} />, sobre: `${SHAPES[shape].nome}. ${TOOLS_SIGNS.shape.sobre}` }} active={tool === t} run={act[`forma-${shape}`].run} />
           : <Item key={t} id={t} sign={TOOLS_SIGNS[t]} active={tool === t} />)}
       </div>
       <span className="grow" />
-      <div role="group" aria-label="Histórico"><Item id="undo" sign={HISTORY.undo} disabled={!past} /><Item id="redo" sign={HISTORY.redo} disabled={!future} /></div>
+      <div role="group" aria-label={tr('Histórico')}><Item id="undo" sign={HISTORY.undo} disabled={!past} /><Item id="redo" sign={HISTORY.redo} disabled={!future} /></div>
     </nav>
   )
 }
@@ -248,21 +250,21 @@ function Library({ openMenu }: { openMenu: (m: MenuState) => void }) {
   const found = (Object.keys(SHAPES) as ShapeKind[]).filter((k) => plain(`${SHAPES[k].nome} ${SHAPES[k].busca ?? ''}`).includes(plain(q.trim())))
   const head = (
     <div className="lib-tabs">
-      <div role="tablist"><button type="button" role="tab" aria-selected={open === 'formas'} onClick={() => set({ drawer: 'formas' })}>Formas</button><button type="button" role="tab" aria-selected={open === 'icones'} onClick={() => set({ drawer: 'icones' })}>Ícones</button><button type="button" role="tab" aria-selected={open === 'camadas'} onClick={() => set({ drawer: 'camadas' })}>Camadas</button></div>
-      <IconButton label="Fechar painel" sobre="Abra de novo pela barra lateral." onClick={() => set({ drawer: null })}><ChevronLeft size={16} /></IconButton>
+      <div role="tablist"><button type="button" role="tab" aria-selected={open === 'formas'} onClick={() => set({ drawer: 'formas' })}>{tr('Formas')}</button><button type="button" role="tab" aria-selected={open === 'icones'} onClick={() => set({ drawer: 'icones' })}>{tr('Ícones')}</button><button type="button" role="tab" aria-selected={open === 'camadas'} onClick={() => set({ drawer: 'camadas' })}>{tr('Camadas')}</button></div>
+      <IconButton label={tr('Fechar painel')} sobre={tr('Abra de novo pela barra lateral.')} onClick={() => set({ drawer: null })}><ChevronLeft size={16} /></IconButton>
     </div>
   )
-  if (open === 'camadas') return <aside className="panel library" aria-label="Camadas">{head}<Layers openMenu={openMenu} /></aside>
-  if (open === 'icones') return <aside className="panel library" aria-label="Ícones">{head}<IconPanel openMenu={openMenu} /></aside>
+  if (open === 'camadas') return <aside className="panel library" aria-label={tr('Camadas')}>{head}<Layers openMenu={openMenu} /></aside>
+  if (open === 'icones') return <aside className="panel library" aria-label={tr('Ícones')}>{head}<IconPanel openMenu={openMenu} /></aside>
   return (
-    <aside className="panel library" aria-label="Formas">
+    <aside className="panel library" aria-label={tr('Formas')}>
       {head}
-      <label className="find"><Search size={15} /><input type="search" placeholder="Buscar forma" aria-label="Buscar forma" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      <label className="find"><Search size={15} /><input type="search" placeholder={tr('Buscar forma')} aria-label={tr('Buscar forma')} value={q} onChange={(e) => setQ(e.target.value)} /></label>
       <div className="lib-list">
         {(['Básicas', 'Fluxo', 'Arquitetura'] as const).map((g) => {
           const list = found.filter((k) => SHAPES[k].grupo === g)
           return list.length ? (
-            <section key={g}><h2>{g}</h2><div className="shapes">
+            <section key={g}><h2>{tr(g)}</h2><div className="shapes">
               {list.map((k) => (
                 <button key={k} type="button" draggable aria-pressed={tool === 'shape' && shape === k} title={SHAPES[k].nome} data-tecla={keyOf(`forma-${k}`)} onDragStart={(e) => { e.dataTransfer.setData(DRAG, k); e.dataTransfer.effectAllowed = 'copy' }} onClick={act[`forma-${k}`].run}>
                   <ShapeIcon kind={k} size={32} /><span>{SHAPES[k].nome}</span>
@@ -271,7 +273,7 @@ function Library({ openMenu }: { openMenu: (m: MenuState) => void }) {
             </div></section>
           ) : null
         })}
-        {!found.length && <p className="hint">Nenhuma forma com esse nome.</p>}
+        {!found.length && <p className="hint">{tr('Nenhuma forma com esse nome.')}</p>}
       </div>
     </aside>
   )
@@ -283,28 +285,28 @@ function Footer({ openMenu }: { openMenu: (m: MenuState) => void }) {
   const rename = (id: string, v: string) => { setNaming(null); const n = v.trim(); if (n && n !== pages.find((p) => p.id === id)?.name) renamePage(id, n) }
   return (
     <footer className="bottombar">
-      <div className="tabs" role="tablist" aria-label="Páginas">
+      <div className="tabs" role="tablist" aria-label={tr('Páginas')}>
         {pages.map((p, i) => naming === p.id
-          ? <input key={p.id} autoFocus defaultValue={p.name} aria-label="Nome da página" onFocus={(e) => e.target.select()} onBlur={(e) => rename(p.id, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setNaming(null) }} />
+          ? <input key={p.id} autoFocus defaultValue={p.name} aria-label={tr('Nome da página')} onFocus={(e) => e.target.select()} onBlur={(e) => rename(p.id, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setNaming(null) }} />
           : (
-            <button key={p.id} type="button" role="tab" aria-selected={p.id === page} title={`${p.name}\nDuplo clique renomeia. Botão direito mostra mais opções.`} onClick={() => goToPage(p.id)} onDoubleClick={() => setNaming(p.id)}
+            <button key={p.id} type="button" role="tab" aria-selected={p.id === page} title={`${p.name}\n${tr('Duplo clique renomeia. Botão direito mostra mais opções.')}`} onClick={() => goToPage(p.id)} onDoubleClick={() => setNaming(p.id)}
               onContextMenu={(e) => {
                 e.preventDefault()
                 openMenu({
                   x: e.clientX, y: e.clientY, up: true, items: [], extra: [
-                    { nome: 'Renomear', run: () => setNaming(p.id) }, { nome: 'Duplicar página', run: () => duplicatePage(p.id) },
-                    ...(i > 0 ? [{ nome: 'Mover para a esquerda', run: () => movePage(p.id, i - 1) }] : []), ...(i < pages.length - 1 ? [{ nome: 'Mover para a direita', run: () => movePage(p.id, i + 1) }] : []),
-                    ...(pages.length > 1 ? [{ nome: 'Apagar página', run: () => removePage(p.id) }] : []),
+                    { nome: tr('Renomear'), run: () => setNaming(p.id) }, { nome: tr('Duplicar página'), run: () => duplicatePage(p.id) },
+                    ...(i > 0 ? [{ nome: tr('Mover para a esquerda'), run: () => movePage(p.id, i - 1) }] : []), ...(i < pages.length - 1 ? [{ nome: tr('Mover para a direita'), run: () => movePage(p.id, i + 1) }] : []),
+                    ...(pages.length > 1 ? [{ nome: tr('Apagar página'), run: () => removePage(p.id) }] : []),
                   ],
                 })
               }}>{p.name}</button>
           ))}
-        <IconButton label="Nova página" onClick={() => addPage()}><Plus size={16} /></IconButton>
+        <IconButton label={tr('Nova página')} onClick={() => addPage()}><Plus size={16} /></IconButton>
       </div>
       <Hint />
       <div className="view">
         <IconButton acao="zoom-menos"><Minus size={16} /></IconButton>
-        <button type="button" className="zoom" title="Voltar a 100%" data-tecla={keyOf('zoom-100')} onClick={act['zoom-100'].run}>{Math.round(z * 100)}%</button>
+        <button type="button" className="zoom" title={tr('Voltar a 100%')} data-tecla={keyOf('zoom-100')} onClick={act['zoom-100'].run}>{Math.round(z * 100)}%</button>
         <IconButton acao="zoom-mais"><Plus size={16} /></IconButton>
         <IconButton acao="ver-tudo"><Maximize size={15} /></IconButton>
       </div>

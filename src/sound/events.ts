@@ -1,4 +1,5 @@
 import { isOpening, isSound, RECIPES, type OpeningId, type SoundId } from './synth'
+import { localized, tr } from '../i18n'
 
 /** Cada interação que pode ter som. */
 export const EVENTS = {
@@ -28,6 +29,7 @@ export const EVENTS = {
   erro: { nome: 'Erro', grupo: 'Telas e avisos' },
 } as const
 export type EventId = keyof typeof EVENTS
+localized(Object.values(EVENTS) as { nome: string }[], 'nome')
 export const EVENT_IDS = Object.keys(EVENTS) as EventId[]
 
 /** Som escolhido: um dos nossos, `meu:` e o id de um arquivo trazido pelo usuário, ou nenhum. */
@@ -66,6 +68,7 @@ export const KITS: Record<KitId, { nome: string; sobre: string; events: Record<E
     ferramenta: ['caneta', 0.6, 1.15], selecionar: ['roda', 0.4], criar: ['carimbo', 0.8], conectar: ['grampeador', 0.7], encaixe: ['roda', 0.4], soltar: ['mouseMacio', 0.6], riscar: ['lapis', 0.34], apagar: ['borracha', 0.7],
     desfazer: ['papel', 0.45, 1.2, 0.6], refazer: ['papel', 0.45, 1.35, 0.6], abrir: ['papel', 0.7], voltar: ['papel', 0.6, 0.85], janela: ['trinco', 0.65], fechar: ['trinco', 0.5, 0.85], salvar: ['carimbo', 0.85, 1.1], exportar: ['maquina', 0.75], aviso: ['sino', 0.4], erro: ['toctoc', 0.8] } },
 }
+localized(Object.values(KITS), 'nome', 'sobre')
 export const kitEvents = (id: KitId) => Object.fromEntries(EVENT_IDS.map((e) => { const [sound, volume = 0.6, pitch = 1, tail = 1] = KITS[id].events[e]; return [e, { sound, volume, pitch, bright: 0, tail }] })) as Record<EventId, Tuning>
 
 export const DEFAULT_SOUND: SoundPrefs = { on: true, volume: 0.6, opening: 'ideia', openingVolume: 0.7, kit: 'crocante', events: kitEvents('crocante') }
@@ -83,4 +86,4 @@ export function readSound(raw: unknown): SoundPrefs {
     })) as Record<EventId, Tuning>,
   }
 }
-export const soundName = (c: Choice, mine: { id: string; name: string }[]) => (c === 'nenhum' ? 'Nenhum' : c.startsWith('meu:') ? mine.find((m) => `meu:${m.id}` === c)?.name ?? 'Som que não existe mais' : RECIPES[c as SoundId].nome)
+export const soundName = (c: Choice, mine: { id: string; name: string }[]) => (c === 'nenhum' ? tr('Nenhum') : c.startsWith('meu:') ? mine.find((m) => `meu:${m.id}` === c)?.name ?? tr('Som que não existe mais') : RECIPES[c as SoundId].nome)

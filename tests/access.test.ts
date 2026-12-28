@@ -36,7 +36,7 @@ describe('paletas para daltonismo', () => {
 describe('atalhos', async () => {
   const K = await import('../src/keys'), { prefs, readPrefs } = await import('../src/state/prefs')
   const press = (key: string, code = '', o: Partial<KeyboardEvent> = {}) => K.comboOf({ key, code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, getModifierState: () => false, ...o } as KeyboardEvent)
-  K.registerKeys([{ id: 'copiar', nome: 'Copiar', keys: ['Ctrl+C'] }, { id: 'refazer', nome: 'Refazer', keys: ['Ctrl+Y', 'Ctrl+Shift+Z'] }, { id: 'nada', nome: 'Nada' }])
+  K.registerKeys([{ id: 'copiar', keys: ['Ctrl+C'] }, { id: 'refazer', keys: ['Ctrl+Y', 'Ctrl+Shift+Z'] }, { id: 'nada' }])
   afterEach(() => K.resetKeys())
   it('leem o teclado como ele é', () => {
     expect([press('c', 'KeyC', { ctrlKey: true }), press('!', 'Digit1', { shiftKey: true }), press('ç', 'Semicolon'), press('F5', 'F5')]).toEqual(['Ctrl+C', 'Shift+1', 'Ç', 'F5'])

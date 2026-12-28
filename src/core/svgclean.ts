@@ -1,4 +1,5 @@
 import DOMPurify from 'dompurify'
+import { tr } from '../i18n'
 
 const PAINT = ['fill', 'stroke', 'stop-color', 'flood-color', 'lighting-color', 'color']
 const PRESENTATION = [...PAINT, 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-miterlimit', 'opacity', 'fill-opacity', 'stroke-opacity', 'stop-opacity', 'fill-rule', 'clip-rule', 'clip-path', 'mask', 'filter', 'transform', 'display', 'visibility']
@@ -11,8 +12,8 @@ export interface CleanSvg { svg: string; w: number; h: number; mono: boolean }
  * acerta o tamanho e, se o ícone tiver uma cor só, faz com que ele aceite a cor do traço.
  */
 export function cleanSvg(raw: string): CleanSvg {
-  const bad = () => new Error('Não foi possível ler este SVG.')
-  if (raw.length > 3e6) throw new Error('Este SVG é grande demais. O limite é 3 MB.')
+  const bad = () => new Error(tr('Não foi possível ler este SVG.'))
+  if (raw.length > 3e6) throw new Error(tr('Este SVG é grande demais. O limite é 3 MB.'))
   if (/<!ENTITY/i.test(raw)) throw bad()
   // Tirar os `on...` já no texto só evita avisos do navegador; quem garante a limpeza é o DOMPurify.
   const doc = new DOMParser().parseFromString(raw.replace(/<!DOCTYPE[^>[]*>/i, '').replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, '').replace(/^\uFEFF/, '').trim(), 'image/svg+xml')
@@ -24,7 +25,7 @@ export function cleanSvg(raw: string): CleanSvg {
     USE_PROFILES: { svg: true, svgFilters: true }, FORBID_TAGS: ['style', 'image', 'feImage', 'a', 'title', 'desc', 'metadata'], ADD_TAGS: ['use'], RETURN_DOM: true, NAMESPACE: 'http://www.w3.org/1999/xhtml',
   }) as HTMLElement
   const svg = box.querySelector('svg')
-  if (!svg || !svg.querySelector('path,rect,circle,ellipse,line,polyline,polygon,text,use')) throw new Error('Este SVG não tem nenhum desenho.')
+  if (!svg || !svg.querySelector('path,rect,circle,ellipse,line,polyline,polygon,text,use')) throw new Error(tr('Este SVG não tem nenhum desenho.'))
   for (const el of [svg, ...svg.querySelectorAll('*')]) for (const a of [...el.attributes]) {
     const v = a.value
     if (/^(xlink:)?href$/i.test(a.name) ? !v.startsWith('#') : /url\(/i.test(v) && !LOCAL.test(v)) el.removeAttribute(a.name)

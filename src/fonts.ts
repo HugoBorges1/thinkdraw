@@ -28,6 +28,7 @@ import { forgetScenes } from './core/scene'
 import { forgetText } from './core/text'
 import type { El } from './core/types'
 import { set, toast, useApp } from './state/store'
+import { tr } from './i18n'
 
 /** Titan Stele: só nos textos fixos da interface. O arquivo não vai para o repositório; sem ele, a interface usa Barlow. */
 const titan = Object.values(import.meta.glob<string>('./assets/titan-stele/*.otf', { query: '?url', import: 'default', eager: true }))[0]
@@ -73,7 +74,7 @@ export function systemFonts(again = false): Promise<Map<string, LocalFont>> {
       const map = new Map(l.map((f) => [f.postscriptName, f]))
       knowFonts([...map.values()].map((f): OtherFont => ({ ps: f.postscriptName, family: f.family, style: f.style })))
       return map
-    }).catch((e) => { installed = null; throw new Error('Não foi possível listar as fontes deste computador.', { cause: e }) })
+    }).catch((e) => { installed = null; throw new Error(tr('Não foi possível listar as fontes deste computador.'), { cause: e }) })
   }
   return installed
 }
@@ -134,12 +135,12 @@ export async function addFonts(files: File[]): Promise<string[]> {
       const font = await bridge.fontAdd(f.name, new Uint8Array(bytes)), id = `f:${font.ps}`
       ids.push(id)
       status.delete(id); settled.delete(id)
-    } catch (e) { failed.push(`${f.name}${/^(Já|Esta|Este)/.test(message(e)) ? ` (${message(e)})` : ''}`) }
+    } catch (e) { failed.push(e instanceof DOMException ? f.name : `${f.name} (${message(e)})`) }
   }
   await attempt(readAdded)
   await Promise.all(ids.map(loadFont))
-  if (failed.length) toast(`Não deu para adicionar ${failed.join(', ')}. Use arquivos TTF, OTF, WOFF ou WOFF2.`, true)
-  else if (ids.length) toast(ids.length === 1 ? `${fontInfo(ids[0]).nome} adicionada` : `${ids.length} fontes adicionadas`)
+  if (failed.length) toast(tr('Não deu para adicionar {nomes}. Use arquivos TTF, OTF, WOFF ou WOFF2.', { nomes: failed.join(', ') }), true)
+  else if (ids.length) toast(ids.length === 1 ? tr('{nome} adicionada', { nome: fontInfo(ids[0]).nome }) : tr('{n} fontes adicionadas', { n: ids.length }))
   return ids
 }
 export const removeFont = (f: AddedFont) => attempt(async () => {
@@ -149,7 +150,7 @@ export const removeFont = (f: AddedFont) => attempt(async () => {
   for (const face of [...document.fonts]) if (face.family.replace(/^"|"$/g, '') === id) document.fonts.delete(face)
   status.delete(id); settled.delete(id)
   await loadFont(id)
-  toast(`${f.family} foi para a Lixeira.`)
+  toast(tr('{nome} foi para a Lixeira.', { nome: f.family }))
 })
 
 const HEAVY = 6e6

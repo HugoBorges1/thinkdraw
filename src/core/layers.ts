@@ -1,8 +1,9 @@
 import type { El, Layer, Page } from './types'
+import { tr } from '../i18n'
 
 const id = () => crypto.randomUUID().slice(0, 12)
 export const newLayer = (name: string): Layer => ({ id: id(), name })
-const FIRST: Layer = { id: 'base', name: 'Camada 1' }
+const first = (): Layer => ({ id: 'base', name: tr('Camada 1') })
 
 /** Dá para selecionar e mudar: nem o elemento nem a camada dele estão bloqueados ou ocultos. */
 export const isFree = (e: El) => !e.locked && !e.held && !e.off
@@ -14,7 +15,7 @@ export const usable = (l: Layer) => !l.hidden && !l.locked
  * Conectores somem junto com as formas que ligam. Devolve a mesma página quando nada muda.
  */
 export function settle(page: Page, active?: string): Page {
-  const layers = page.layers?.length ? page.layers : [FIRST], rank = new Map(layers.map((l, i) => [l.id, i]))
+  const layers = page.layers?.length ? page.layers : [first()], rank = new Map(layers.map((l, i) => [l.id, i]))
   const home = active && rank.has(active) ? active : layers[0].id
   const layerOf = (e: El) => (e.layer && rank.has(e.layer) ? e.layer : home), at = (e: El) => layers[rank.get(layerOf(e))!]
   const gone = new Set(page.elements.filter((e) => e.hidden || at(e).hidden).map((e) => e.id))

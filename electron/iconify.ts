@@ -1,3 +1,4 @@
+import { mark, tr } from '../src/i18n'
 import type { Credit, IconHit, IconPage } from './api'
 
 const HOSTS = ['https://api.iconify.design', 'https://api2.iconify.design']
@@ -7,10 +8,10 @@ const PAGE = 64
 const CEILING = 999
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*:[a-z0-9]+(-[a-z0-9]+)*$/
 
-const OFFLINE = 'Sem conexão com a busca de ícones. Verifique a internet e tente de novo.'
-const DOWN = 'A busca de ícones está fora do ar. Tente de novo mais tarde.'
-const SLOW = 'Muitos pedidos seguidos à busca de ícones. Espere um pouco e tente de novo.'
-const ODD = 'A busca de ícones respondeu de um jeito inesperado. Tente de novo mais tarde.'
+const OFFLINE = mark('Sem conexão com a busca de ícones. Verifique a internet e tente de novo.')
+const DOWN = mark('A busca de ícones está fora do ar. Tente de novo mais tarde.')
+const SLOW = mark('Muitos pedidos seguidos à busca de ícones. Espere um pouco e tente de novo.')
+const ODD = mark('A busca de ícones respondeu de um jeito inesperado. Tente de novo mais tarde.')
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const str = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 200) : '')
@@ -55,11 +56,11 @@ export function createIconify(fetcher: typeof fetch) {
         else await res.body?.cancel().catch(() => {})
       } catch { continue }
       if (res.status >= 500) { down = true; continue }
-      if (res.status === 429) throw new Error(SLOW)
-      if (text === null) throw new Error('A resposta da busca de ícones é grande demais.')
+      if (res.status === 429) throw new Error(tr(SLOW))
+      if (text === null) throw new Error(tr('A resposta da busca de ícones é grande demais.'))
       return { status: res.status, type: (res.headers.get('content-type') ?? '').toLowerCase(), text }
     }
-    throw new Error(down ? DOWN : OFFLINE)
+    throw new Error(tr(down ? DOWN : OFFLINE))
   }
 
   return {
@@ -69,10 +70,10 @@ export function createIconify(fetcher: typeof fetch) {
       // `limit` conta desde o primeiro resultado e `start` >= `limit` dá erro 400: pede tudo até o fim da página e corta aqui.
       const limit = Math.min(from + PAGE, CEILING)
       const { status, text } = await get(`/search?query=${encodeURIComponent(q)}&limit=${limit}`)
-      if (status !== 200) throw new Error(`A busca de ícones não aceitou este pedido (código ${status}). Tente com outras palavras.`)
+      if (status !== 200) throw new Error(tr('A busca de ícones não aceitou este pedido (código {n}). Tente com outras palavras.', { n: status }))
       let v: unknown
-      try { v = JSON.parse(text) } catch { throw new Error(ODD) }
-      if (!isObj(v) || !Array.isArray(v.icons)) throw new Error(ODD)
+      try { v = JSON.parse(text) } catch { throw new Error(tr(ODD)) }
+      if (!isObj(v) || !Array.isArray(v.icons)) throw new Error(tr(ODD))
       const count = v.icons.length, sets = isObj(v.collections) ? v.collections : {}
       const hits = [...new Set(v.icons.slice(from).filter(isId))].map((id): IconHit => {
         const [prefix, name] = id.split(':'), set = Object.hasOwn(sets, prefix) ? sets[prefix] : undefined
@@ -82,13 +83,13 @@ export function createIconify(fetcher: typeof fetch) {
     },
 
     async svg(id: string): Promise<string> {
-      if (!isId(id)) throw new Error('Este ícone tem um identificador inválido.')
+      if (!isId(id)) throw new Error(tr('Este ícone tem um identificador inválido.'))
       const [prefix, name] = id.split(':')
       // `height=auto` copia as medidas do viewBox; sem ele, a API devolve `1em`.
       const { status, type, text } = await get(`/${prefix}/${name}.svg?height=auto`)
-      if (status === 404) throw new Error('Este ícone não está mais disponível.')
+      if (status === 404) throw new Error(tr('Este ícone não está mais disponível.'))
       const svg = text.trimStart()
-      if (status !== 200 || !/^image\/svg\+xml\s*(;|$)/.test(type) || !svg.startsWith('<svg')) throw new Error(ODD)
+      if (status !== 200 || !/^image\/svg\+xml\s*(;|$)/.test(type) || !svg.startsWith('<svg')) throw new Error(tr(ODD))
       return svg
     },
   }

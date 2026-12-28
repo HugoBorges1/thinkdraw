@@ -1,13 +1,14 @@
 import { Check, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { openBoard } from '../boards'
 import type { El } from '../core/types'
 import { som } from '../sound/engine'
 import { cameraOf, elementsOf, get, set, toScreen, useApp, viewport, type State } from '../state/store'
 import { endTour, trainingId } from '../tour'
-import { K } from './Help'
+import { rich } from './rich'
+import { mark, tr } from '../i18n'
 
-interface Step { title: string; text: ReactNode; /** O que destacar: um seletor ou uma área da janela. */ target?: string | ((s: State) => DOMRect | null); done: (s: State, from: State, memo: { seen?: boolean }) => boolean }
+interface Step { title: string; text: string; /** O que destacar: um seletor ou uma área da janela. */ target?: string | ((s: State) => DOMRect | null); done: (s: State, from: State, memo: { seen?: boolean }) => boolean }
 const boxes = (s: State) => elementsOf(s).filter((e) => e.type !== 'link'), ties = (s: State) => elementsOf(s).filter((e) => e.type === 'link')
 const textOf = (e: El) => ('text' in e ? e.text.trim() : '')
 /** Lado direito da forma selecionada, onde ficam os botões de criar outra. */
@@ -19,15 +20,15 @@ const beside = (s: State): DOMRect | null => {
 }
 
 const STEPS: Step[] = [
-  { title: 'Desenhe uma forma', text: <>Aperte <K id="forma-rect" /> ou clique em Forma, na barra. Depois arraste em qualquer lugar da folha.</>, target: '.rail [data-sinal="shape"]', done: (s, f) => boxes(s).length > boxes(f).length },
-  { title: 'Dê um nome a ela', text: <>Com a forma selecionada, aperte <K id="editar-texto" />, escreva algo e termine com <kbd>Esc</kbd>.</>, done: (s) => !s.editing && boxes(s).some((e) => textOf(e)) },
-  { title: 'Crie outra já ligada', text: <>Passe o mouse no círculo à direita da forma e clique no +. Escreva um nome e aperte <kbd>Esc</kbd>.</>, target: beside, done: (s, f) => !s.editing && ties(s).length > ties(f).length },
-  { title: 'Agora, escolha a forma', text: <>No mesmo lugar, o botão ao lado do + abre uma caixinha. Escolha Banco de dados, ou outra que quiser, e aperte <kbd>Esc</kbd>.</>, target: beside, done: (s, f) => !s.editing && ties(s).length > ties(f).length },
-  { title: 'Mude o jeito do traço', text: <>Clique numa forma. No painel da direita, troque o acabamento: rascunho, caneta ou técnico.</>, target: '.inspector .finish', done: (s, f) => elementsOf(s).some((e) => { const o = elementsOf(f).find((x) => x.id === e.id); return o && o.finish !== e.finish }) },
-  { title: 'Passeie pela folha', text: <>Gire a rodinha do mouse para mover e, com <kbd>Ctrl</kbd>, para aproximar. Segurar <kbd>Espaço</kbd> e arrastar também funciona.</>, done: (s, f) => { const a = cameraOf(s), b = cameraOf(f); return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 20 || Math.abs(a.z / b.z - 1) > 0.08 } },
-  { title: 'Errar não custa nada', text: <><K id="desfazer" /> desfaz, quantas vezes precisar. Experimente uma vez.</>, target: '.rail [data-sinal="undo"]', done: (s) => s.future.length > 0 },
-  { title: 'Perdeu algo? Busque', text: <><K id="comandos" /> encontra comandos, formas, boards e textos. Abra, espie e feche com <kbd>Esc</kbd>.</>, target: '.titlebar .search', done: (s, _f, memo) => { if (s.dialog === 'comandos') memo.seen = true; return !!memo.seen && !s.dialog } },
-  { title: 'Volte para os seus boards', text: <>Este treino já está salvo: nada aqui precisa de “salvar”. Clique em Boards.</>, target: '.titlebar .back', done: (s) => s.view === 'home' },
+  { title: mark('Desenhe uma forma'), text: mark('Aperte [[forma-rect]] ou clique em Forma, na barra. Depois arraste em qualquer lugar da folha.'), target: '.rail [data-sinal="shape"]', done: (s, f) => boxes(s).length > boxes(f).length },
+  { title: mark('Dê um nome a ela'), text: mark('Com a forma selecionada, aperte [[editar-texto]], escreva algo e termine com <<Esc>>.'), done: (s) => !s.editing && boxes(s).some((e) => textOf(e)) },
+  { title: mark('Crie outra já ligada'), text: mark('Passe o mouse no círculo à direita da forma e clique no +. Escreva um nome e aperte <<Esc>>.'), target: beside, done: (s, f) => !s.editing && ties(s).length > ties(f).length },
+  { title: mark('Agora, escolha a forma'), text: mark('No mesmo lugar, o botão ao lado do + abre uma caixinha. Escolha Banco de dados, ou outra que quiser, e aperte <<Esc>>.'), target: beside, done: (s, f) => !s.editing && ties(s).length > ties(f).length },
+  { title: mark('Mude o jeito do traço'), text: mark('Clique numa forma. No painel da direita, troque o acabamento: rascunho, caneta ou técnico.'), target: '.inspector .finish', done: (s, f) => elementsOf(s).some((e) => { const o = elementsOf(f).find((x) => x.id === e.id); return o && o.finish !== e.finish }) },
+  { title: mark('Passeie pela folha'), text: mark('Gire a rodinha do mouse para mover e, com <<Ctrl>>, para aproximar. Segurar <<Espaço>> e arrastar também funciona.'), done: (s, f) => { const a = cameraOf(s), b = cameraOf(f); return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 20 || Math.abs(a.z / b.z - 1) > 0.08 } },
+  { title: mark('Errar não custa nada'), text: mark('[[desfazer]] desfaz, quantas vezes precisar. Experimente uma vez.'), target: '.rail [data-sinal="undo"]', done: (s) => s.future.length > 0 },
+  { title: mark('Perdeu algo? Busque'), text: mark('[[comandos]] encontra comandos, formas, boards e textos. Abra, espie e feche com <<Esc>>.'), target: '.titlebar .search', done: (s, _f, memo) => { if (s.dialog === 'comandos') memo.seen = true; return !!memo.seen && !s.dialog } },
+  { title: mark('Volte para os seus boards'), text: mark('Este treino já está salvo: nada aqui precisa de “salvar”. Clique em Boards.'), target: '.titlebar .back', done: (s) => s.view === 'home' },
 ]
 
 export function Tour() {
@@ -75,21 +76,21 @@ function Coach({ index }: { index: number }) {
 
   if (finished) {
     return (
-      <div className="coach end" role="dialog" aria-label="Tutorial concluído">
-        <strong>É isso. Você já sabe desenhar aqui.</strong>
-        <p>O board Treino ficou guardado para você continuar ou apagar. Quando esquecer algo, a Central de ajuda abre com <K id="ajuda" />.</p>
-        <footer><button type="button" className="soft" onClick={() => { endTour(); set({ dialog: 'ajuda' }) }}>Ver os símbolos e dicas</button><button type="button" className="primary" onClick={endTour}>Começar a desenhar</button></footer>
+      <div className="coach end" role="dialog" aria-label={tr('Tutorial concluído')}>
+        <strong>{tr('É isso. Você já sabe desenhar aqui.')}</strong>
+        <p>{rich(tr('O board Treino ficou guardado para você continuar ou apagar. Quando esquecer algo, a Central de ajuda abre com [[ajuda]].'))}</p>
+        <footer><button type="button" className="soft" onClick={() => { endTour(); set({ dialog: 'ajuda' }) }}>{tr('Ver os símbolos e dicas')}</button><button type="button" className="primary" onClick={endTour}>{tr('Começar a desenhar')}</button></footer>
       </div>
     )
   }
   return (
     <>
       <div ref={ring} className="spot" aria-hidden />
-      <div ref={card} className={`coach ${ok ? 'ok' : ''}`} role="dialog" aria-label={`Tutorial, passo ${index + 1} de ${STEPS.length}`} aria-live="polite">
-        <header><small>{index + 1} de {STEPS.length}</small><button type="button" className="icon-btn" aria-label="Encerrar o tutorial" onClick={endTour}><X size={14} /></button></header>
+      <div ref={card} className={`coach ${ok ? 'ok' : ''}`} role="dialog" aria-label={tr('Tutorial, passo {n} de {total}', { n: index + 1, total: STEPS.length })} aria-live="polite">
+        <header><small>{tr('{n} de {total}', { n: index + 1, total: STEPS.length })}</small><button type="button" className="icon-btn" aria-label={tr('Encerrar o tutorial')} onClick={endTour}><X size={14} /></button></header>
         {away
-          ? <><strong>O tutorial continua no board Treino</strong><footer><button type="button" className="soft" onClick={endTour}>Encerrar</button><button type="button" className="primary" onClick={() => void openBoard(trainingId)}>Voltar para ele</button></footer></>
-          : <><strong>{ok && <Check size={16} />}{ok ? 'Isso mesmo!' : step.title}</strong><p>{step.text}</p><footer><progress max={STEPS.length} value={index + (ok ? 1 : 0)} /><button type="button" className="soft" onClick={() => set({ tour: index + 1 })}>Pular este</button></footer></>}
+          ? <><strong>{tr('O tutorial continua no board Treino')}</strong><footer><button type="button" className="soft" onClick={endTour}>{tr('Encerrar')}</button><button type="button" className="primary" onClick={() => void openBoard(trainingId)}>{tr('Voltar para ele')}</button></footer></>
+          : <><strong>{ok && <Check size={16} />}{ok ? tr('Isso mesmo!') : tr(step.title)}</strong><p>{rich(tr(step.text))}</p><footer><progress max={STEPS.length} value={index + (ok ? 1 : 0)} /><button type="button" className="soft" onClick={() => set({ tour: index + 1 })}>{tr('Pular este')}</button></footer></>}
       </div>
     </>
   )

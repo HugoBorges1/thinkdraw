@@ -17,7 +17,7 @@ for (const d of ['n', 'd']) { mkdirSync(join(dir, d), { recursive: true }); writ
 const asNode = (() => { try { return execFileSync(exe, ['-e', 'console.log("NODE")', `--user-data-dir=${join(dir, 'n')}`], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, timeout: 4000 }).toString() } catch { return '' } })()
 assert.ok(!asNode.includes('NODE'), 'o executável não pode servir de Node')
 
-const app = spawn(exe, [`--user-data-dir=${join(dir, 'd')}`, `--remote-debugging-port=${port}`, '--mute-audio', file], { stdio: 'ignore', detached: !windows })
+const app = spawn(exe, [`--user-data-dir=${join(dir, 'd')}`, `--remote-debugging-port=${port}`, '--mute-audio', '--lang=pt-BR', file], { stdio: 'ignore', detached: !windows, env: { ...process.env, LANGUAGE: 'pt_BR' } })
 let browser
 try {
   for (let i = 0; i < 40 && !browser; i++) { await new Promise((r) => setTimeout(r, 250)); browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null) }

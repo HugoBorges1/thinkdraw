@@ -54,6 +54,7 @@ main { display: grid; grid-template-columns: var(--trilho) 1fr; min-height: 0; }
 
 /* Barra de título */
 .titlebar { display: grid; grid-template-columns: minmax(0, auto) 1fr minmax(0, 270px) auto; align-items: center; gap: 12px; padding: 0 calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px)) + 8px) 0 calc(env(titlebar-area-x, 0px) + 8px); -webkit-app-region: drag; position: relative; z-index: 8; }
+.titlebar .lang { height: 30px; gap: 7px; }
 .titlebar button, .popover { -webkit-app-region: no-drag; }
 .brand { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 8px; border-radius: 7px; font: 400 16px/1 var(--interface); }
 button.brand:hover, .step:hover, .docname:hover { background: var(--leve); }

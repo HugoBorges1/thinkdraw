@@ -16,10 +16,7 @@ It runs on your computer, saves plain files and needs no account.
 
 </div>
 
-![A system architecture drawn in ThinkDraw](docs/arquitetura.png)
-
-> [!NOTE]
-> The interface is in Brazilian Portuguese for now. An English translation is the most wanted [contribution](#contributing).
+![A system architecture drawn in ThinkDraw](docs/en/architecture.png)
 
 ## What you can do
 
@@ -37,6 +34,7 @@ It runs on your computer, saves plain files and needs no account.
 - **Portals** show one board inside another and take you there. The **map** shows how all of them connect.
 
 **Make it yours**
+- The whole interface in **English or Portuguese**. Switch at any time, with no restart.
 - Your own icon library, plus a search across the open icon sets of [Iconify](https://iconify.design).
 - Any font installed on your computer, or font files you drop in.
 - Every shortcut can be changed, on an on-screen keyboard.
@@ -48,8 +46,8 @@ It runs on your computer, saves plain files and needs no account.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/home.png" alt="Home screen in the night theme, with boards as cards"></td>
-    <td width="50%"><img src="docs/mapa.png" alt="Map with lines between connected boards"></td>
+    <td width="50%"><img src="docs/en/home.png" alt="Home screen in the night theme, with boards as cards"></td>
+    <td width="50%"><img src="docs/en/map.png" alt="Map with lines between connected boards"></td>
   </tr>
   <tr>
     <td align="center">Your boards, night theme</td>
@@ -63,7 +61,7 @@ Get the file for your system from the [latest release](https://github.com/HugoBo
 
 | System | File |
 | --- | --- |
-| Windows 10 or later | `ThinkDraw-Instalador-<version>.exe`, or `ThinkDraw-Portatil-<version>.exe` to run without installing |
+| Windows 10 or later | `ThinkDraw-Setup-<version>.exe`, or `ThinkDraw-Portable-<version>.exe` to run without installing |
 | Ubuntu, Debian, Linux Mint, Pop!_OS | `ThinkDraw-<version>-amd64.deb` |
 | Fedora, openSUSE | `ThinkDraw-<version>-x86_64.rpm` |
 | Any other distribution | `ThinkDraw-<version>-x86_64.AppImage` or `ThinkDraw-<version>-x64.tar.gz` |
@@ -102,7 +100,7 @@ sha256sum --check --ignore-missing SHA256SUMS.txt
 
 ## First steps
 
-1. Open the app and choose **Fazer o tutorial**. It takes two minutes and happens on a real board.
+1. Open the app and choose **Take the tutorial**. It takes two minutes and happens on a real board.
 2. Press <kbd>R</kbd> and drag to draw a box. Press <kbd>Enter</kbd> to write in it.
 3. Point at one of the circles around the box and click **+**.
 
@@ -148,10 +146,13 @@ flowchart LR
 
 **Sound.** Clicks, keys and the opening tune are synthesized from noise and decaying sine waves (`src/sound/synth.ts`). There are no audio files.
 
+**Languages.** The Portuguese text in the code is the key, and `src/i18n/en.ts` has the English for each one. A test fails if any text is missing a translation, and another opens every screen in English looking for leftover Portuguese.
+
 | Folder | What is inside |
 | --- | --- |
 | `electron/` | Main process: window, files, clipboard, icon search |
 | `src/core/` | Drawing engine, with no dependency on the interface |
+| `src/i18n/` | Interface languages |
 | `src/state/` | App state, undo history and preferences |
 | `src/sound/` | Sound synthesis and events |
 | `src/ui/` | Interface components |
@@ -178,13 +179,13 @@ npm start
 | `npm run typecheck` | Type checking |
 | `npm run dist` | Packages for the system you are on, into `release/` |
 
-Building the `.rpm` also needs `rpmbuild`. The interface font is not in the repository because its license does not allow that. Without it everything works, and the interface uses Barlow. To add it, see [src/assets/titan-stele](src/assets/titan-stele/LEIA-ME.md).
+Building the `.rpm` also needs `rpmbuild`. The interface font is not in the repository because its license does not allow that. Without it everything works, and the interface uses Barlow. To add it, see [src/assets/titan-stele](src/assets/titan-stele/README.md).
 
 ## Contributing
 
 You are welcome here, whether you write code or not. Good places to start:
 
-- **Translate** the interface to English. The text is in the components today, so the first step is moving it to one place.
+- **Translate** the interface to another language. All the text is in one file, [src/i18n/en.ts](src/i18n/en.ts), which works as the model.
 - **Test** on a distribution or desktop that is not on the tested list, and tell us how it went.
 - **Try the color blindness palettes** if you are color blind. A simulator only goes so far.
 - **Report bugs** and suggest ideas in the [issues](https://github.com/HugoBorges1/thinkdraw/issues). Portuguese and English are both fine.
@@ -210,7 +211,7 @@ The code is under the [MIT license](LICENSE). Two fonts are not, and they keep t
 
 | Font | Used for | Terms |
 | --- | --- | --- |
-| [Bitsumishi](src/assets/bitsumishi/readme.txt), by Levi | The "Título" drawing font | Free for **non-commercial** projects only. Remove it before using this code commercially |
+| [Bitsumishi](src/assets/bitsumishi/readme.txt), by Levi | The "Title" drawing font | Free for **non-commercial** projects only. Remove it before using this code commercially |
 | [Titan Stele](src/assets/titan-stele/license.txt), by xType | Interface text | Free to use in an app's fixed text. The font file cannot be redistributed, so it is not in this repository |
 
-Every other library and font is open source. Their notices ship with the app in `LICENCAS-DE-TERCEIROS.txt`.
+Every other library and font is open source. Their notices ship with the app in `THIRD-PARTY-LICENSES.txt`.

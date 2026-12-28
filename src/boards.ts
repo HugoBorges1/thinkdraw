@@ -8,8 +8,9 @@ import { makeBoard, newPage, parseDoc, serialize, uid } from './core/model'
 import { toThumb } from './core/paint'
 import type { El, Page } from './core/types'
 import { blankDoc, fitView, get, insert, isDirty, loadPages, patch, selected, set, toast, useApp, viewCenter, type Current } from './state/store'
+import { mark, tr } from './i18n'
 
-export const message = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '\w+': (\w*Error: )?/, '') : 'Algo deu errado.')
+export const message = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '\w+': (\w*Error: )?/, '') : tr('Algo deu errado.'))
 export const attempt = async <T>(fn: () => Promise<T>): Promise<T | undefined> => { try { return await fn() } catch (e) { toast(message(e), true); return undefined } }
 
 // ---- Lista de boards ---------------------------------------------------------
@@ -85,7 +86,7 @@ async function store(force: boolean): Promise<boolean> {
     void makeThumb(info, pages).catch(() => {})
     return true
   } catch (e) {
-    toast(`Não foi possível salvar. ${message(e)}`, true)
+    toast(tr('Não foi possível salvar. {motivo}', { motivo: message(e) }), true)
     // O desenho não se perde: fica na cópia de recuperação até a pasta voltar a aceitar gravações.
     rescued = true
     void bridge.draft({ path: null, text: serialize(pages) }).catch(() => {})
@@ -119,7 +120,7 @@ export function watchChanges() {
 }
 
 const outside = (path: string | null, id?: string): Current => blankDoc({ ...(id ? { id } : {}), name: docName(path), library: false, stored: true })
-const docName = (path: string | null) => path?.split(/[\\/]/).pop()?.replace(/\.(thinkdraw|prancheta)$/i, '') ?? 'Sem título'
+const docName = (path: string | null) => path?.split(/[\\/]/).pop()?.replace(/\.(thinkdraw|prancheta)$/i, '') ?? tr('Sem título')
 
 export async function saveOutside(as = false): Promise<boolean> {
   const { pages, path, doc } = get()
@@ -128,14 +129,14 @@ export async function saveOutside(as = false): Promise<boolean> {
     if (!r) return false
     // Num board, "salvar uma cópia" não muda o que está aberto.
     if (!doc.library) set({ saved: pages, path: r.path, doc: { ...doc, name: r.name } })
-    toast(doc.library ? `Cópia salva em ${r.name}` : `Salvo em ${r.name}`, false, 'salvar')
+    toast(tr(doc.library ? mark('Cópia salva em {nome}') : mark('Salvo em {nome}'), { nome: r.name }), false, 'salvar')
     return true
-  } catch (e) { toast(`Não foi possível salvar. ${message(e)}`, true); return false }
+  } catch (e) { toast(tr('Não foi possível salvar. {motivo}', { motivo: message(e) }), true); return false }
 }
 export async function save() {
   if (!get().doc.library) return saveOutside()
   const ok = await flush(true)
-  if (ok) toast('Salvo', false, 'salvar')
+  if (ok) toast(tr('Salvo'), false, 'salvar')
   return ok
 }
 
@@ -197,7 +198,7 @@ async function enter(id: string, trail: { id: string; name: string }[]) {
 export const openBoard = (id: string) => attempt(async () => {
   const s = get()
   if (s.view === 'board' && s.doc.library && s.doc.id === id) return
-  if (!s.lib?.boards.some((b) => b.id === id)) { toast('Este board não está na sua pasta de boards.', true); return }
+  if (!s.lib?.boards.some((b) => b.id === id)) { toast(tr('Este board não está na sua pasta de boards.'), true); return }
   if (!(await leave())) return
   const from = s.view === 'board' && s.doc.library && get().doc.stored ? [...s.trail, { id: s.doc.id, name: get().doc.name }] : []
   const seen = from.findIndex((t) => t.id === id)
@@ -205,7 +206,7 @@ export const openBoard = (id: string) => attempt(async () => {
 })
 export const newBoard = (folder = '', list: El[] = [], name = '') => attempt(async () => {
   if (!(await settled())) return
-  transition(() => { loadPages([newPage('Página 1', list)], blankDoc({ folder, ...(name.trim() ? { name: name.trim() } : {}) }), null, true); set({ trail: [] }) }, undefined, list.length > 0)
+  transition(() => { loadPages([newPage(tr('Página 1'), list)], blankDoc({ folder, ...(name.trim() ? { name: name.trim() } : {}) }), null, true); set({ trail: [] }) }, undefined, list.length > 0)
   // Já nasce como arquivo: um board em branco também aparece na home.
   await flush(true)
 })
@@ -245,7 +246,7 @@ export const hereFolder = () => { const s = get(); return s.view === 'home' ? (s
 export const adopt = () => attempt(async () => {
   const { pages, doc } = get()
   set({ doc: { ...doc, id: uid(), library: true, stored: false, folder: '' }, path: null, saved: pages })
-  if (await flush(true)) { await bridge.draft(null); toast('Guardado nos seus boards. O arquivo original continua onde estava.') }
+  if (await flush(true)) { await bridge.draft(null); toast(tr('Guardado nos seus boards. O arquivo original continua onde estava.')) }
 })
 
 export async function startup() {
@@ -255,7 +256,7 @@ export async function startup() {
   if (draft) await attempt(async () => {
     const doc = parseDoc(draft.text)
     transition(() => loadPages(doc.pages, outside(draft.path, draft.path ? doc.id : undefined), draft.path, true), undefined, true)
-    toast('Recuperamos o desenho que não tinha sido salvo.')
+    toast(tr('Recuperamos o desenho que não tinha sido salvo.'))
   })
   if (file) await openGiven(file)
   bridge.onOpenFile((f) => void openGiven(f))
@@ -277,22 +278,22 @@ const rename = (id: string, name: string) => attempt(async () => {
   if (get().doc.id === id) set((n) => ({ doc: { ...n.doc, name: info.name } }))
   set((n) => ({ trail: n.trail.map((t) => (t.id === id ? { ...t, name: info.name } : t)) }))
 })
-export const askRename = (id: string, value: string) => set({ ask: { title: 'Renomear board', label: 'Nome', value, ok: 'Renomear', run: (v) => void rename(id, v) } })
+export const askRename = (id: string, value: string) => set({ ask: { title: tr('Renomear board'), label: tr('Nome'), value, ok: tr('Renomear'), run: (v) => void rename(id, v) } })
 export const duplicateBoard = (id: string) => attempt(async () => { await bridge.boardDuplicate(id); await refresh() })
 export const moveBoard = (id: string, folder: string) => attempt(async () => { await bridge.boardMove(id, folder); await refresh() })
 export const trashBoard = (id: string) => attempt(async () => {
   const name = get().lib?.boards.find((b) => b.id === id)?.name
   await bridge.boardTrash(id)
   await refresh()
-  toast(`“${name}” foi para a Lixeira.`)
+  toast(tr('“{nome}” foi para a Lixeira.', { nome: name ?? '' }))
 })
-export const createFolder = () => set({ ask: { title: 'Nova coleção', label: 'Nome', value: '', ok: 'Criar', run: (v) => void attempt(async () => { const f = await bridge.folderCreate(v); await refresh(); set((s) => ({ home: { ...s.home, tab: 'colecao', folder: f } })) }) } })
-export const renameFolder = (from: string) => set({ ask: { title: 'Renomear coleção', label: 'Nome', value: from, ok: 'Renomear', run: (v) => void attempt(async () => { const f = await bridge.folderRename(from, v); await refresh(); set((s) => ({ home: { ...s.home, folder: s.home.folder === from ? f : s.home.folder } })) }) } })
+export const createFolder = () => set({ ask: { title: tr('Nova coleção'), label: tr('Nome'), value: '', ok: tr('Criar'), run: (v) => void attempt(async () => { const f = await bridge.folderCreate(v); await refresh(); set((s) => ({ home: { ...s.home, tab: 'colecao', folder: f } })) }) } })
+export const renameFolder = (from: string) => set({ ask: { title: tr('Renomear coleção'), label: tr('Nome'), value: from, ok: tr('Renomear'), run: (v) => void attempt(async () => { const f = await bridge.folderRename(from, v); await refresh(); set((s) => ({ home: { ...s.home, folder: s.home.folder === from ? f : s.home.folder } })) }) } })
 export const removeFolder = (name: string) => attempt(async () => {
   await bridge.folderRemove(name)
   await refresh()
   set((s) => ({ home: { ...s.home, tab: 'todos', folder: '' } }))
-  toast('Coleção desfeita. Os boards continuam em Todos.')
+  toast(tr('Coleção desfeita. Os boards continuam em Todos.'))
 })
 export const chooseRoot = () => attempt(async () => { const lib = await bridge.chooseRoot(); if (lib) { set({ icons: null }); await refresh(); await loadIcons() } })
 export const retryLibrary = () => attempt(async () => { await refresh(); if (!get().icons) await loadIcons() })
@@ -315,15 +316,15 @@ export function relate(a: string, b: string, text = '') {
   saveMeta((m) => ({ ...m, relations: [...m.relations, { id: uid(), a, b, text }] }))
 }
 export const unrelate = (id: string) => saveMeta((m) => ({ ...m, relations: m.relations.filter((r) => r.id !== id) }))
-export const labelRelation = (r: Relation) => set({ ask: { title: 'Nome da conexão', label: 'O que liga estes boards', value: r.text, ok: 'Salvar', run: (text) => saveMeta((m) => ({ ...m, relations: m.relations.map((x) => (x.id === r.id ? { ...x, text: text.trim().slice(0, 200) } : x)) })) } })
+export const labelRelation = (r: Relation) => set({ ask: { title: tr('Nome da conexão'), label: tr('O que liga estes boards'), value: r.text, ok: tr('Salvar'), run: (text) => saveMeta((m) => ({ ...m, relations: m.relations.map((x) => (x.id === r.id ? { ...x, text: text.trim().slice(0, 200) } : x)) })) } })
 
-export const pickRelation = (b: BoardInfo) => set({ pick: { title: `Conectar ${b.name}`, hint: 'A conexão aparece no mapa e nos dois boards.', without: [b.id], run: (to) => { relate(b.id, to.id); toast(`${b.name} e ${to.name} conectados`) } } })
+export const pickRelation = (b: BoardInfo) => set({ pick: { title: tr('Conectar {nome}', { nome: b.name }), hint: tr('A conexão aparece no mapa e nos dois boards.'), without: [b.id], run: (to) => { relate(b.id, to.id); toast(tr('{a} e {b} conectados', { a: b.name, b: to.name })) } } })
 
 const here = () => (get().doc.library ? [get().doc.id] : [])
-export const pickPortal = () => set({ pick: { title: 'Colocar um portal', hint: 'O portal mostra o outro board dentro deste e leva até ele.', without: here(), run: (b) => insert([makeBoard(b.id, b.name, viewCenter(), { stroke: 'grafite' })]) } })
+export const pickPortal = () => set({ pick: { title: tr('Colocar um portal'), hint: tr('O portal mostra o outro board dentro deste e leva até ele.'), without: here(), run: (b) => insert([makeBoard(b.id, b.name, viewCenter(), { stroke: 'grafite' })]) } })
 export const pickLink = () => {
   const ids = selected().filter((e) => e.type !== 'board').map((e) => e.id)
-  if (ids.length) set({ pick: { title: 'Ligar a um board', hint: 'Um botão no canto do elemento vai abrir o board escolhido.', without: here(), run: (b) => { patch(ids, (e) => ({ ...e, goto: b.id })); toast(`Ligado a ${b.name}`) } } })
+  if (ids.length) set({ pick: { title: tr('Ligar a um board'), hint: tr('Um botão no canto do elemento vai abrir o board escolhido.'), without: here(), run: (b) => { patch(ids, (e) => ({ ...e, goto: b.id })); toast(tr('Ligado a {nome}', { nome: b.name })) } } })
 }
 export const unlink = () => patch(selected().filter((e) => e.goto).map((e) => e.id), (e) => { const { goto: _, ...rest } = e; return rest as El })
 export const targetOf = (e: El | undefined) => (e?.type === 'board' ? e.board : e?.goto)

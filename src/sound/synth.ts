@@ -1,3 +1,5 @@
+import { localized } from '../i18n'
+
 /**
  * Todos os sons do ThinkDraw são calculados aqui, sem nenhuma gravação.
  * Um clique é um impacto curtíssimo que faz a carcaça vibrar: somamos ruído (o contato) e senos que
@@ -128,6 +130,8 @@ export const OPENINGS = {
   nevoa: { nome: 'Névoa', sobre: 'Só o piano, devagar' },
   oficina: { nome: 'Oficina', sobre: 'Ritmo feito apenas de cliques e teclas' },
 } as const
+localized(Object.values(RECIPES) as Recipe[], 'nome')
+localized(Object.values(OPENINGS) as { nome: string; sobre: string }[], 'nome', 'sobre')
 export type OpeningId = keyof typeof OPENINGS
 export const isOpening = (v: unknown): v is OpeningId => typeof v === 'string' && Object.hasOwn(OPENINGS, v)
 

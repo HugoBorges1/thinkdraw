@@ -8,6 +8,7 @@ import { toSvg, visualBounds } from './core/svg'
 import { cleanSvg } from './core/svgclean'
 import type { El, Pt } from './core/types'
 import { elements, get, insert, picked, set, toast, viewCenter } from './state/store'
+import { mark, tr } from './i18n'
 
 /** Licenças que pedem o nome do autor junto do desenho. */
 export const needsCredit = (license: string) => /\bCC[ -]BY|attribution|GPL/i.test(license)
@@ -25,15 +26,15 @@ function write(fn: (l: LibItem[]) => LibItem[]) {
   chain = chain.then(() => bridge.iconsSave(icons)).catch((e) => { if (get().icons === icons) set({ icons: before }); toast(message(e), true) })
 }
 
-const title = (s: string) => s.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').trim().slice(0, 80) || 'Ícone'
+const title = (s: string) => s.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').trim().slice(0, 80) || tr('Ícone')
 const decode = (uri: string) => new TextDecoder().decode(Uint8Array.from(atob(uri.slice(uri.indexOf(',') + 1)), (c) => c.charCodeAt(0)))
-const read = (f: File) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = () => no(new Error('Não foi possível ler o arquivo.')); r.readAsDataURL(f) })
+const read = (f: File) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = () => no(new Error(tr('Não foi possível ler o arquivo.'))); r.readAsDataURL(f) })
 
 /** Reduz fotos e PNGs grandes: um ícone não precisa de mais que isso. */
 async function shrink(uri: string): Promise<{ src: string; w: number; h: number }> {
   const img = new Image()
   img.src = uri
-  try { await img.decode() } catch { throw new Error('Não foi possível ler esta imagem.') }
+  try { await img.decode() } catch { throw new Error(tr('Não foi possível ler esta imagem.')) }
   const k = Math.min(1, 512 / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k))
   if (k === 1 && uri.length < 400_000) return { src: uri, w, h }
   const c = document.createElement('canvas')
@@ -54,8 +55,8 @@ export const importFiles = (files: File[], group = '') => attempt(async () => {
     } catch { failed.push(f.name) }
   }
   if (added.length) write((l) => [...added, ...l])
-  if (failed.length) toast(`Não deu para importar ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ` e mais ${failed.length - 3}` : ''}. Use SVG, PNG, JPG ou WebP.`, true)
-  else if (added.length) toast(added.length === 1 ? 'Ícone guardado na sua biblioteca' : `${added.length} ícones guardados na sua biblioteca`)
+  if (failed.length) toast(tr(failed.length > 3 ? mark('Não deu para importar {nomes} e mais {n}. Use SVG, PNG, JPG ou WebP.') : mark('Não deu para importar {nomes}. Use SVG, PNG, JPG ou WebP.'), { nomes: failed.slice(0, 3).join(', '), n: failed.length - 3 }), true)
+  else if (added.length) toast(added.length === 1 ? tr('Ícone guardado na sua biblioteca') : tr('{n} ícones guardados na sua biblioteca', { n: added.length }))
 })
 
 /** Busca o ícone, limpa e guarda. Se já estiver na biblioteca, usa o que existe. */
@@ -83,7 +84,7 @@ export function place(item: LibItem, drop?: Pt) {
   if (item.kind === 'icon') { insert([makeIcon(item.src, at, item, { ...get().style, font: get().style.font, align: 'center', ...(item.credit ? { credit: item.credit } : {}) })]); return }
   let list: El[] = []
   try { list = parseElements(JSON.parse(item.elements ?? '[]')) } catch { /* item inválido */ }
-  if (!list.length) { toast('Este item está vazio ou danificado.', true); return }
+  if (!list.length) { toast(tr('Este item está vazio ou danificado.'), true); return }
   const c = center(visualBounds(list))
   insert(clone(list, Math.round(at.x - c.x), Math.round(at.y - c.y)))
 }
@@ -93,28 +94,28 @@ export function saveSelection() {
   if (!list.length) return
   set({
     ask: {
-      title: 'Guardar na biblioteca', label: 'Nome', value: 'Meu componente', ok: 'Guardar', run: (name) => {
+      title: tr('Guardar na biblioteca'), label: tr('Nome'), value: tr('Meu componente'), ok: tr('Guardar'), run: (name) => {
         const els = clone(list), { svg, w, h } = toSvg(els, { background: false, margin: 4 })
         // A cor de nanquim da miniatura acompanha o tema.
-        write((l) => [{ id: uid(), name: name.trim().slice(0, 80) || 'Meu componente', group: '', kind: 'drawing', src: svg.replaceAll(paint('tinta', 'perola'), 'currentColor'), w, h, elements: JSON.stringify(els) }, ...l])
+        write((l) => [{ id: uid(), name: name.trim().slice(0, 80) || tr('Meu componente'), group: '', kind: 'drawing', src: svg.replaceAll(paint('tinta', 'perola'), 'currentColor'), w, h, elements: JSON.stringify(els) }, ...l])
         set({ drawer: 'icones' })
-        toast('Guardado na sua biblioteca')
+        toast(tr('Guardado na sua biblioteca'))
       },
     },
   })
 }
 
-export const renameIcon = (i: LibItem) => set({ ask: { title: 'Renomear', label: 'Nome', value: i.name, ok: 'Renomear', run: (v) => v.trim() && write((l) => l.map((x) => (x.id === i.id ? { ...x, name: v.trim().slice(0, 80) } : x))) } })
-export const groupIcon = (i: LibItem) => set({ ask: { title: 'Mudar de grupo', label: 'Grupo (vazio tira do grupo)', value: i.group, ok: 'Salvar', run: (v) => write((l) => l.map((x) => (x.id === i.id ? { ...x, group: v.trim().slice(0, 60) } : x))) } })
-export const deleteIcon = (i: LibItem) => { write((l) => l.filter((x) => x.id !== i.id)); toast(`“${i.name}” saiu da biblioteca. Os desenhos que já usam continuam iguais.`) }
+export const renameIcon = (i: LibItem) => set({ ask: { title: tr('Renomear'), label: tr('Nome'), value: i.name, ok: tr('Renomear'), run: (v) => v.trim() && write((l) => l.map((x) => (x.id === i.id ? { ...x, name: v.trim().slice(0, 80) } : x))) } })
+export const groupIcon = (i: LibItem) => set({ ask: { title: tr('Mudar de grupo'), label: tr('Grupo (vazio tira do grupo)'), value: i.group, ok: tr('Salvar'), run: (v) => write((l) => l.map((x) => (x.id === i.id ? { ...x, group: v.trim().slice(0, 60) } : x))) } })
+export const deleteIcon = (i: LibItem) => { write((l) => l.filter((x) => x.id !== i.id)); toast(tr('“{nome}” saiu da biblioteca. Os desenhos que já usam continuam iguais.', { nome: i.name })) }
 
 /** Créditos dos ícones usados na página, prontos para colar. */
 export const credits = () => {
   const all = elements().flatMap((e) => (e.type === 'icon' && e.credit ? [e.credit] : []))
-  return [...new Set(all.map((c) => `${c.set}, de ${c.author} (${c.license}): ${c.url}`))].sort()
+  return [...new Set(all.map((c) => tr('{conjunto}, de {autor} ({licenca}): {endereco}', { conjunto: c.set, autor: c.author, licenca: c.license, endereco: c.url })))].sort()
 }
 export const copyCredits = () => attempt(async () => {
   const list = credits()
-  await bridge.copy({ elements: '[]', text: `Ícones usados:\n${list.join('\n')}` })
-  toast('Créditos copiados')
+  await bridge.copy({ elements: '[]', text: `${tr('Ícones usados:')}\n${list.join('\n')}` })
+  toast(tr('Créditos copiados'))
 })

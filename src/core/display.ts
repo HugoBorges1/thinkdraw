@@ -5,6 +5,7 @@ import { headSize, labelBelow, LABEL_WIDTH, type LinkGeo, type Scene } from './s
 import { shapeGeo, SHAPES } from './shapes'
 import { graphemes, layoutText } from './text'
 import type { BoardEl, Color, DrawEl, El, FontName, Head, LinkEl, Pt, Rect, ShapeEl, Style, TextEl } from './types'
+import { tr } from '../i18n'
 
 /** Instruções de desenho: a tela e o SVG interpretam exatamente a mesma lista. */
 export type Prim =
@@ -141,7 +142,7 @@ function boardPrims(e: BoardEl): Prim[] {
     // A miniatura tem proporção 16:10 e cabe inteira acima do nome.
     const k = Math.min((e.w - 16) / 16, (top - 12) / 10)
     if (k > 1 && card.thumb) out.push({ k: 'image', src: card.thumb, w: k * 16, h: k * 10, x: (e.w - k * 16) / 2, y: 8 + (top - 12 - k * 10) / 2 })
-  } else out.push(...textBlock('Board não encontrado', { x: 12, y: 0, w: e.w - 24, h: top }, { ...e, font: 'texto', fontSize: 14, textColor: 'grafite', align: 'center' }))
+  } else out.push(...textBlock(tr('Board não encontrado'), { x: 12, y: 0, w: e.w - 24, h: top }, { ...e, font: 'texto', fontSize: 14, textColor: 'grafite', align: 'center' }))
   out.push(...inkPath(`M0 ${n(top)}L${n(e.w)} ${n(top)}`, { ...e, finish: 'tecnico', dash: 'solid', width: Math.max(0.75, e.width * 0.5) }, 1, null))
   const line = layoutText(name, e.font, e.fontSize), max = e.w - 24
   let label = name

@@ -1,5 +1,6 @@
 import { Eraser, Eye, Folder, Hand, Layers, Link2, Lock, MousePointer2, Pencil, Redo2, Shapes, Slash, Smile, Star, Type, Undo2, Waypoints, Workflow } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { localized } from '../i18n'
 
 /** Duas caixas unidas por uma seta: é o único símbolo de conector do app. A seta ↗ fica só para "abrir outro board". */
 const ConnectorIcon = ({ size = 18 }: { size?: number }) => (
@@ -50,3 +51,4 @@ export const BOARDS_SIGNS: Sign[] = [
   { icon: <Lock size={18} />, nome: 'Bloqueado', sobre: 'Não se move nem se apaga até ser desbloqueado.' },
   { icon: <Eye size={18} />, nome: 'Visível', sobre: 'Clique para ocultar. Riscado, está oculto e fica fora da exportação.' },
 ]
+localized([...PANELS, ...Object.values(TOOLS_SIGNS), ...Object.values(HISTORY), ...ON_SHEET, ...BOARDS_SIGNS] as Sign[], 'nome', 'sobre')

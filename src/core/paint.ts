@@ -5,6 +5,7 @@ import { Scene } from './scene'
 import { iconUri, visualBounds } from './svg'
 import { cssFont } from './text'
 import type { El, Rect } from './types'
+import { tr } from '../i18n'
 
 const paths = new WeakMap<Prim, Path2D>()
 const images = new Map<string, HTMLImageElement>()
@@ -107,7 +108,7 @@ export async function toPng(elements: readonly El[], opt: { scale: number; theme
   ctx.scale(scale, scale)
   ctx.translate(-b.x, -b.y)
   drawScene(ctx, elements, opt.theme)
-  return new Promise((ok, no) => canvas.toBlob((r) => (r ? ok(r) : no(new Error('Não foi possível gerar a imagem.'))), 'image/png'))
+  return new Promise((ok, no) => canvas.toBlob((r) => (r ? ok(r) : no(new Error(tr('Não foi possível gerar a imagem.')))), 'image/png'))
 }
 
 const THUMB = { w: 480, h: 300 }
@@ -124,5 +125,5 @@ export async function toThumb(elements: readonly El[], theme: Theme): Promise<Bl
     ctx.translate(-b.x - b.w / 2, -b.y - b.h / 2)
     drawScene(ctx, elements, theme)
   }
-  return new Promise((ok, no) => canvas.toBlob((r) => (r ? ok(r) : no(new Error('Não foi possível gerar a miniatura.'))), 'image/png'))
+  return new Promise((ok, no) => canvas.toBlob((r) => (r ? ok(r) : no(new Error(tr('Não foi possível gerar a miniatura.')))), 'image/png'))
 }

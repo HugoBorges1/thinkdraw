@@ -9,14 +9,14 @@ function visit(name, from) {
   if (seen.has(dir)) return
   const p = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
   const file = readdirSync(dir).find((f) => /^(licen[cs]e|copying)/i.test(f))
-  seen.set(dir, `${p.name} ${p.version} (${p.license})\n\n${file ? readFileSync(join(dir, file), 'utf8').trim() : 'Texto da licença em ' + (p.homepage ?? p.name)}`)
+  seen.set(dir, `${p.name} ${p.version} (${p.license})\n\n${file ? readFileSync(join(dir, file), 'utf8').trim() : 'License text at ' + (p.homepage ?? p.name)}`)
   for (const d of Object.keys(p.dependencies ?? {})) visit(d, dir)
 }
 roots.forEach((r) => visit(r, '.'))
-seen.set('bitsumishi', `Bitsumishi, fonte de Levi (2001)\nUso gratuito em projetos NÃO COMERCIAIS. Não faz parte da licença MIT do ThinkDraw.\n\n${readFileSync('src/assets/bitsumishi/readme.txt', 'latin1').trim()}`)
+seen.set('bitsumishi', `Bitsumishi, font by Levi (2001)\nFree for NON-COMMERCIAL projects only. Not covered by ThinkDraw's MIT license.\n\n${readFileSync('src/assets/bitsumishi/readme.txt', 'latin1').trim()}`)
 const titan = 'src/assets/titan-stele'
-if (readdirSync(titan).some((f) => f.endsWith('.otf'))) seen.set('titan-stele', `Titan Stele, fonte da interface\nNão faz parte da licença MIT do ThinkDraw.\n\n${readFileSync(`${titan}/license.txt`, 'utf8').trim()}`)
-else console.warn('AVISO: sem a Titan Stele, a interface vai sair em Barlow. Veja src/assets/titan-stele/LEIA-ME.md')
+if (readdirSync(titan).some((f) => f.endsWith('.otf'))) seen.set('titan-stele', `Titan Stele, interface font\nNot covered by ThinkDraw's MIT license.\n\n${readFileSync(`${titan}/license.txt`, 'utf8').trim()}`)
+else console.warn('AVISO: sem a Titan Stele, a interface vai sair em Barlow. Veja src/assets/titan-stele/README.md')
 mkdirSync('dist', { recursive: true })
-writeFileSync('dist/LICENCAS-DE-TERCEIROS.txt', `O ThinkDraw usa as bibliotecas e fontes abaixo.\n\n${[...seen.values()].join(`\n\n${'-'.repeat(70)}\n\n`)}\n`)
+writeFileSync('dist/THIRD-PARTY-LICENSES.txt', `ThinkDraw uses the libraries and fonts below.\n\n${[...seen.values()].join(`\n\n${'-'.repeat(70)}\n\n`)}\n`)
 console.log(`${seen.size} licenças reunidas`)

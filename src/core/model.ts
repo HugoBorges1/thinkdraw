@@ -6,6 +6,7 @@ import type { Credit } from '../../electron/api'
 import { settle } from './layers'
 import { isFont } from './palette'
 import type { BoardEl, Doc, El, End, IconEl, Layer, LinkEl, Page, Pt, ShapeEl, ShapeKind, Style, TextEl } from './types'
+import { choose, tr } from '../i18n'
 
 export const uid = () => crypto.randomUUID().slice(0, 12)
 export const newSeed = () => 1 + Math.floor(Math.random() * 2 ** 30)
@@ -26,7 +27,7 @@ export function makeShape(kind: ShapeKind, x: number, y: number, style: Partial<
   const info = SHAPES[kind]
   return {
     ...BASE_STYLE, id: uid(), type: 'shape', kind, x, y, w: info.w, h: info.h, angle: 0, seed: newSeed(),
-    text: kind === 'table' ? 'Tabela\nid: uuid\nnome: texto\n---\ncriado_em: data' : kind === 'boundary' ? 'Área' : '',
+    text: kind === 'table' ? choose({ pt: 'Tabela\nid: uuid\nnome: texto\n---\ncriado_em: data', en: 'Table\nid: uuid\nname: text\n---\ncreated_at: date' }) : kind === 'boundary' ? tr('Área') : '',
     ...style, ...(style.fill === undefined ? kindStyle(kind) : {}),
   }
 }
@@ -100,7 +101,7 @@ export function clone(list: El[], dx = 0, dy = 0): El[] {
 }
 
 export const newPage = (name: string, elements: El[] = [], layers?: Layer[]): Page => settle({ id: uid(), name, elements, ...(layers ? { layers } : {}) })
-export const newDoc = (): Doc => ({ app: 'prancheta', version: 3, pages: [newPage('Página 1')] })
+export const newDoc = (): Doc => ({ app: 'prancheta', version: 3, pages: [newPage(tr('Página 1'))] })
 
 export const serialize = (pages: Page[], id?: string) => JSON.stringify({ app: 'prancheta', version: 3, ...(id ? { id } : {}), pages } satisfies Doc, null, 1)
 
@@ -175,16 +176,16 @@ function parseLayers(list: unknown): Layer[] | undefined {
     const id = str(l?.id, '').slice(0, 64)
     if (!id || seen.has(id)) return []
     seen.add(id)
-    return [{ id, name: str(l.name, '').slice(0, 80) || `Camada ${i + 1}`, ...(l.hidden === true ? { hidden: true } : {}), ...(l.locked === true ? { locked: true } : {}) }]
+    return [{ id, name: str(l.name, '').slice(0, 80) || tr('Camada {n}', { n: i + 1 }), ...(l.hidden === true ? { hidden: true } : {}), ...(l.locked === true ? { locked: true } : {}) }]
   })
   return out.length ? out : undefined
 }
 
 export function parseDoc(text: string): Doc {
   let raw: any
-  try { raw = JSON.parse(text) } catch { throw new Error('O arquivo está corrompido ou não é um board do ThinkDraw.') }
-  if (raw?.app !== 'prancheta' || !Array.isArray(raw.pages)) throw new Error('Este arquivo não é um board do ThinkDraw.')
-  if (raw.version > 3) throw new Error('Este desenho foi feito numa versão mais nova do ThinkDraw. Atualize o app para abrir.')
-  const pages: Page[] = raw.pages.map((p: any, i: number) => newPage(str(p?.name, `Página ${i + 1}`), parseElements(p?.elements), parseLayers(p?.layers)))
-  return { app: 'prancheta', version: 3, ...(isId(raw.id) ? { id: raw.id } : {}), pages: pages.length ? pages : [newPage('Página 1')] }
+  try { raw = JSON.parse(text) } catch { throw new Error(tr('O arquivo está corrompido ou não é um board do ThinkDraw.')) }
+  if (raw?.app !== 'prancheta' || !Array.isArray(raw.pages)) throw new Error(tr('Este arquivo não é um board do ThinkDraw.'))
+  if (raw.version > 3) throw new Error(tr('Este desenho foi feito numa versão mais nova do ThinkDraw. Atualize o app para abrir.'))
+  const pages: Page[] = raw.pages.map((p: any, i: number) => newPage(str(p?.name, tr('Página {n}', { n: i + 1 })), parseElements(p?.elements), parseLayers(p?.layers)))
+  return { app: 'prancheta', version: 3, ...(isId(raw.id) ? { id: raw.id } : {}), pages: pages.length ? pages : [newPage(tr('Página 1'))] }
 }

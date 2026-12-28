@@ -7,6 +7,8 @@ import type { Pt } from '../core/types'
 import { useApp } from '../state/store'
 import { boardMenu } from './Home'
 import { Thumb, type MenuState } from './parts'
+import { rich } from './rich'
+import { tr } from '../i18n'
 
 type Drag = { k: 'pan'; at: Pt; cam: Pt } | { k: 'node'; id: string; at: Pt; from: Pt; moved: boolean } | { k: 'tie'; id: string; to: Pt; over: string | null }
 
@@ -97,21 +99,21 @@ export function BoardMap({ boards, all, openMenu }: { boards: BoardInfo[]; all: 
             onContextMenu={(e) => { e.preventDefault(); openMenu({ x: e.clientX, y: e.clientY, items: [], extra: boardMenu(b, [], meta.favorites.includes(b.id)) }) }}>
             <span className="card-thumb" data-card={b.id}><Thumb board={b} /></span>
             <button type="button" className="node-name" onClick={(e) => { if (e.detail === 0) void openBoard(b.id) }}>{b.name}</button>
-            <button type="button" className="tie" aria-label={`Conectar ${b.name} a outro board`} title="Arraste até outro board para conectar" onClick={(e) => { if (e.detail === 0) pickRelation(b) }} onPointerDown={(e) => start(e, { k: 'tie', id: b.id, to: world(e), over: null })}><Plus size={13} /></button>
+            <button type="button" className="tie" aria-label={tr('Conectar {nome} a outro board', { nome: b.name })} title={tr('Arraste até outro board para conectar')} onClick={(e) => { if (e.detail === 0) pickRelation(b) }} onPointerDown={(e) => start(e, { k: 'tie', id: b.id, to: world(e), over: null })}><Plus size={13} /></button>
           </div>
         ))}
         {visible.filter((e) => e.made).map((e) => {
           const { mid } = line(e), r = meta.relations.find((x) => x.id === e.id)!
-          return <button key={e.id} type="button" className={`edge-label ${e.text ? '' : 'empty'}`} style={{ left: mid.x, top: mid.y }} aria-label={e.text || 'Conexão sem nome'} onPointerDown={(ev) => ev.stopPropagation()}
-            onClick={(ev) => { const c = ev.currentTarget.getBoundingClientRect(); openMenu({ x: c.left, y: c.bottom + 4, items: [], extra: [{ nome: e.text ? 'Mudar o nome…' : 'Dar um nome…', run: () => labelRelation(r) }, { nome: 'Desfazer conexão', run: () => unrelate(r.id) }] }) }}>{e.text}</button>
+          return <button key={e.id} type="button" className={`edge-label ${e.text ? '' : 'empty'}`} style={{ left: mid.x, top: mid.y }} aria-label={e.text || tr('Conexão sem nome')} onPointerDown={(ev) => ev.stopPropagation()}
+            onClick={(ev) => { const c = ev.currentTarget.getBoundingClientRect(); openMenu({ x: c.left, y: c.bottom + 4, items: [], extra: [{ nome: e.text ? tr('Mudar o nome…') : tr('Dar um nome…'), run: () => labelRelation(r) }, { nome: tr('Desfazer conexão'), run: () => unrelate(r.id) }] }) }}>{e.text}</button>
         })}
       </div>
       <div className="map-help" onPointerDown={(e) => e.stopPropagation()}>
-        <p>Arraste o <b>+</b> de um board até outro para conectar. Setas mostram portais e ligações feitos nos desenhos.</p>
-        <button type="button" className="soft" onClick={() => { refit.current = true; saveMeta((m) => ({ ...m, positions: {} })) }}><Sparkles size={14} />Organizar</button>
-        <button type="button" className="soft" onClick={fit}>Ver tudo</button>
+        <p>{rich(tr('Arraste o **+** de um board até outro para conectar. Setas mostram portais e ligações feitos nos desenhos.'))}</p>
+        <button type="button" className="soft" onClick={() => { refit.current = true; saveMeta((m) => ({ ...m, positions: {} })) }}><Sparkles size={14} />{tr('Organizar')}</button>
+        <button type="button" className="soft" onClick={fit}>{tr('Ver tudo')}</button>
       </div>
-      {!all.length && <p className="nothing">Crie dois boards para começar a conectar.</p>}
+      {!all.length && <p className="nothing">{tr('Crie dois boards para começar a conectar.')}</p>}
     </div>
   )
 }

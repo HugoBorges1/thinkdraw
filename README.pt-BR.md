@@ -16,7 +16,7 @@ Roda no seu computador, salva arquivos comuns e não pede conta.
 
 </div>
 
-![Uma arquitetura de sistema desenhada no ThinkDraw](docs/arquitetura.png)
+![Uma arquitetura de sistema desenhada no ThinkDraw](docs/pt/arquitetura.png)
 
 ## O que dá para fazer
 
@@ -34,6 +34,7 @@ Roda no seu computador, salva arquivos comuns e não pede conta.
 - Os **portais** mostram um board dentro do outro e levam até ele. O **mapa** mostra como todos se conectam.
 
 **Deixar do seu jeito**
+- A interface toda em **português ou inglês**. Troque quando quiser, sem reiniciar.
 - Uma biblioteca só sua de ícones, mais uma busca nas coleções abertas do [Iconify](https://iconify.design).
 - Qualquer fonte instalada no computador, ou arquivos de fonte que você trouxer.
 - Todos os atalhos podem ser trocados, num teclado que aparece na tela.
@@ -45,8 +46,8 @@ Roda no seu computador, salva arquivos comuns e não pede conta.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/home.png" alt="Tela inicial no tema noite, com os boards em cartões"></td>
-    <td width="50%"><img src="docs/mapa.png" alt="Mapa com linhas entre boards conectados"></td>
+    <td width="50%"><img src="docs/pt/home.png" alt="Tela inicial no tema noite, com os boards em cartões"></td>
+    <td width="50%"><img src="docs/pt/mapa.png" alt="Mapa com linhas entre boards conectados"></td>
   </tr>
   <tr>
     <td align="center">Seus boards, no tema noite</td>
@@ -60,7 +61,7 @@ Pegue o arquivo do seu sistema na [versão mais recente](https://github.com/Hugo
 
 | Sistema | Arquivo |
 | --- | --- |
-| Windows 10 ou mais novo | `ThinkDraw-Instalador-<versão>.exe`, ou `ThinkDraw-Portatil-<versão>.exe` para usar sem instalar |
+| Windows 10 ou mais novo | `ThinkDraw-Setup-<versão>.exe`, ou `ThinkDraw-Portable-<versão>.exe` para usar sem instalar |
 | Ubuntu, Debian, Linux Mint, Pop!_OS | `ThinkDraw-<versão>-amd64.deb` |
 | Fedora, openSUSE | `ThinkDraw-<versão>-x86_64.rpm` |
 | Qualquer outra distribuição | `ThinkDraw-<versão>-x86_64.AppImage` ou `ThinkDraw-<versão>-x64.tar.gz` |
@@ -145,10 +146,13 @@ flowchart LR
 
 **Som.** Cliques, teclas e a música de abertura são calculados a partir de ruído e de senos que se apagam (`src/sound/synth.ts`). Não há nenhum arquivo de áudio.
 
+**Idiomas.** O texto em português no código é a chave, e `src/i18n/en.ts` tem o inglês de cada um. Um teste falha se faltar alguma tradução, e outro abre todas as telas em inglês atrás de português esquecido.
+
 | Pasta | O que tem |
 | --- | --- |
 | `electron/` | Processo principal: janela, arquivos, área de transferência, busca de ícones |
 | `src/core/` | Motor de desenho, sem depender da interface |
+| `src/i18n/` | Idiomas da interface |
 | `src/state/` | Estado do app, histórico e preferências |
 | `src/sound/` | Síntese e eventos de som |
 | `src/ui/` | Componentes da interface |
@@ -175,13 +179,13 @@ npm start
 | `npm run typecheck` | Confere os tipos |
 | `npm run dist` | Gera os pacotes do sistema em que você está, em `release/` |
 
-Para gerar o `.rpm`, também é preciso ter o `rpmbuild`. A fonte da interface não está no repositório porque a licença dela não permite. Sem ela tudo funciona, e a interface usa Barlow. Para acrescentar, veja [src/assets/titan-stele](src/assets/titan-stele/LEIA-ME.md).
+Para gerar o `.rpm`, também é preciso ter o `rpmbuild`. A fonte da interface não está no repositório porque a licença dela não permite. Sem ela tudo funciona, e a interface usa Barlow. Para acrescentar, veja [src/assets/titan-stele](src/assets/titan-stele/README.md).
 
 ## Contribuir
 
 Toda ajuda é bem-vinda, com ou sem código. Bons lugares para começar:
 
-- **Traduzir** a interface para o inglês. Hoje os textos ficam nos componentes, então o primeiro passo é juntá-los num lugar só.
+- **Traduzir** a interface para outro idioma. Os textos estão num arquivo só, [src/i18n/en.ts](src/i18n/en.ts), que serve de modelo.
 - **Testar** numa distribuição ou ambiente que não está na lista de testados e contar como foi.
 - **Experimentar as paletas para daltonismo**, se você for daltônico. Um simulador só vai até certo ponto.
 - **Relatar problemas** e sugerir ideias nas [issues](https://github.com/HugoBorges1/thinkdraw/issues). Pode ser em português ou em inglês.
@@ -210,4 +214,4 @@ O código usa a [licença MIT](LICENSE). Duas fontes ficam de fora e seguem os p
 | [Bitsumishi](src/assets/bitsumishi/readme.txt), de Levi | A fonte de desenho "Título" | Gratuita só para projetos **não comerciais**. Tire-a antes de usar este código comercialmente |
 | [Titan Stele](src/assets/titan-stele/license.txt), da xType | Textos da interface | Uso livre nos textos fixos de um app. O arquivo da fonte não pode ser redistribuído, por isso não está neste repositório |
 
-Todas as outras bibliotecas e fontes são de código aberto. Os avisos delas vão junto com o app, em `LICENCAS-DE-TERCEIROS.txt`.
+Todas as outras bibliotecas e fontes são de código aberto. Os avisos delas vão junto com o app, em `THIRD-PARTY-LICENSES.txt`.

@@ -12,6 +12,7 @@ import { som } from '../sound/engine'
 import { usePrefs } from '../state/prefs'
 import { useApp } from '../state/store'
 import { useLeave } from './motion'
+import { tr } from '../i18n'
 
 export function ShapeIcon({ kind, size = 28 }: { kind: ShapeKind; size?: number }) {
   const { w, h } = SHAPES[kind], k = (size - 3) / Math.max(w, h)
@@ -91,7 +92,7 @@ export function Templates({ onPick, onBlank }: { onPick: (t: Template) => void; 
   const cards = useMemo(() => TEMPLATES.map((t) => ({ t, svg: `data:image/svg+xml;utf8,${encodeURIComponent(toSvg(t.make(), { theme, background: false, margin: 10 }).svg)}` })), [theme])
   return (
     <div className="templates">
-      {onBlank && <button type="button" className="blank" onClick={onBlank}><span className="thumb"><Plus size={26} strokeWidth={1.4} /></span><strong>Em branco</strong><small>Só a folha, sem nada desenhado</small></button>}
+      {onBlank && <button type="button" className="blank" onClick={onBlank}><span className="thumb"><Plus size={26} strokeWidth={1.4} /></span><strong>{tr('Em branco')}</strong><small>{tr('Só a folha, sem nada desenhado')}</small></button>}
       {cards.map(({ t, svg }) => <button key={t.id} type="button" onClick={() => onPick(t)}><span className="thumb"><img src={svg} alt="" /></span><strong>{t.nome}</strong><small>{t.descricao}</small></button>)}
     </div>
   )
