@@ -1,4 +1,4 @@
-import { center, clamp, contains, corners, dist, inflate, inRect, intersects, rectOf, rotate, union } from '../core/geometry'
+import { center, clamp, contains, corners, dist, distToSegment, inflate, inRect, intersects, rectOf, rotate, union } from '../core/geometry'
 import { clone, fit, makeLink, makeShape, makeText, newSeed, translate, uid } from '../core/model'
 import { drawScene, setImageListener } from '../core/paint'
 import { FONTS, PAPER } from '../core/palette'
@@ -8,7 +8,7 @@ import type { Dir } from '../core/router'
 import { VEC } from '../core/router'
 import { boardCard } from '../core/display'
 import { openBoard, targetOf } from '../boards'
-import type { BoxEl, DrawEl, El, End, LinkEl, Pt, Rect, ShapeEl, TextEl } from '../core/types'
+import type { BoxEl, DrawEl, El, End, LinkEl, Pt, Rect, ShapeEl, ShapeKind, TextEl } from '../core/types'
 import {
   beginGesture, camera, cameraOf, cancelGesture, change, elements, elementsOf, endGesture, ensureLayer, get, insert, movers, remove, selected, set, setCamera,
   toWorld, useApp, viewport, withGroups, zoomAt,
@@ -28,12 +28,20 @@ type Mode =
   | { k: 'draw'; pts: [number, number, number][]; id: string }
   | { k: 'erase'; ids: Set<string> }
   | { k: 'badge'; board: string; from: Pt }
+  | { k: 'choose'; dot: Dot; from: Pt }
 
 const SNAP = 7
 const GRID = 10
 const CURSORS: Record<Handle, string> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize' }
 const ACCENT = { perola: '#4a5161', noite: '#d7dbe6' }
 const GUIDE = { perola: '#a4566b', noite: '#e3a3b1' }
+
+/** Botão + num dos lados da forma selecionada. */
+interface Dot { p: Pt; dir: Dir; el: BoxEl }
+/** Pedido de escolha da forma nova. `at` é o ponto da janela junto do qual a caixinha abre. */
+export interface Sprout { id: string; dir: Dir; at: Pt; repeats: boolean }
+/** Distância, na tela, entre o + e o botão que escolhe a forma. */
+const CHOOSE = 25
 
 export class Board {
   private mode: Mode | null = null
@@ -44,6 +52,9 @@ export class Board {
   private frame = 0
   private off: (() => void)[] = []
   onMenu: (at: Pt) => void = () => {}
+  onChoose: (s: Sprout) => void = () => {}
+  /** Lado cujos botões estão à mostra. O de escolher só existe depois que o ponteiro passa pelo +. */
+  private shown: Dir | null = null
 
   constructor(private root: HTMLElement, private base: HTMLCanvasElement, private top: HTMLCanvasElement) {
     const on = <K extends keyof HTMLElementEventMap>(t: EventTarget, k: K | string, fn: (e: any) => void, o?: AddEventListenerOptions) => {
@@ -54,7 +65,7 @@ export class Board {
     on(top, 'pointermove', this.move)
     on(top, 'pointerup', this.up)
     on(top, 'pointercancel', this.cancel)
-    on(top, 'pointerleave', () => { this.hover = null; this.draw() })
+    on(top, 'pointerleave', () => { this.hover = null; this.shown = null; this.draw() })
     on(top, 'dblclick', this.double)
     on(top, 'contextmenu', (e: MouseEvent) => { e.preventDefault(); this.context(e) })
     on(top, 'wheel', this.wheel, { passive: false })
@@ -169,10 +180,21 @@ export class Board {
         ctx.beginPath(); ctx.moveTo(p.x + 1.5, p.y - 1.5); ctx.lineTo(p.x + 4.8, p.y - 2); ctx.lineTo(p.x + 6.8, p.y + 1.4); ctx.stroke()
       }
       if (!this.mode) for (const q of this.dots()) {
-        const p = S(q.p), near = this.hover && dist(this.hover, p) < 12
-        ctx.save(); ctx.globalAlpha = near ? 1 : 0.55
-        dot(p, near ? 9 : 4.5, near ? accent : paper)
-        if (near) { ctx.strokeStyle = paper; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(p.x - 4, p.y); ctx.lineTo(p.x + 4, p.y); ctx.moveTo(p.x, p.y - 4); ctx.lineTo(p.x, p.y + 4); ctx.stroke() }
+        const p = S(q.p), open = this.shown === q.dir
+        if (!open) { ctx.save(); ctx.globalAlpha = 0.55; dot(p, 4.5); ctx.restore(); continue }
+        const p2 = this.chooseAt(q), first = !this.hover || dist(this.hover, p) <= dist(this.hover, p2)
+        ctx.save()
+        ctx.lineCap = 'round'
+        dot(p, 9, first ? accent : paper)
+        ctx.strokeStyle = first ? paper : accent; ctx.lineWidth = 1.8
+        ctx.beginPath(); ctx.moveTo(p.x - 4, p.y); ctx.lineTo(p.x + 4, p.y); ctx.moveTo(p.x, p.y - 4); ctx.lineTo(p.x, p.y + 4); ctx.stroke()
+        ctx.strokeStyle = accent; ctx.lineWidth = 1.25
+        dot(p2, 9, first ? paper : accent)
+        ctx.strokeStyle = first ? accent : paper; ctx.lineWidth = 1.3
+        ctx.strokeRect(p2.x - 4.5, p2.y - 4, 4.6, 4.6)
+        ctx.beginPath(); ctx.arc(p2.x + 2.3, p2.y + 2.2, 2.7, 0, 7); ctx.stroke()
+        const flat = q.dir === 'e' || q.dir === 'w', c0 = first ? p : p2
+        this.tip(ctx, first && q.el.type !== 'board' ? 'Criar igual' : 'Escolher forma', flat ? { x: c0.x, y: c0.y - 26 } : { x: c0.x + 18, y: c0.y }, flat ? 'center' : 'left')
         ctx.restore()
       }
     }
@@ -194,12 +216,7 @@ export class Board {
       ctx.beginPath(); ctx.moveTo(p.x - 3.2, p.y + 3.2); ctx.lineTo(p.x + 3.2, p.y - 3.2); ctx.moveTo(p.x - 1.4, p.y - 3.4); ctx.lineTo(p.x + 3.4, p.y - 3.4); ctx.lineTo(p.x + 3.4, p.y + 1.4); ctx.stroke()
       if (near) {
         const name = boardCard(b.board)?.name ?? 'Board não encontrado'
-        ctx.font = `500 13px ${FONTS.texto.css}`
-        const w = ctx.measureText(name).width + 20
-        ctx.fillStyle = accent
-        ctx.beginPath(); ctx.roundRect(p.x - w / 2, p.y - 42, w, 24, 7); ctx.fill()
-        ctx.fillStyle = paper; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-        ctx.fillText(name, p.x, p.y - 29.5)
+        this.tip(ctx, name, { x: p.x, y: p.y - 30 }, 'center')
       }
       ctx.restore()
     }
@@ -214,6 +231,17 @@ export class Board {
       const p = S(r)
       ctx.fillRect(p.x, p.y, r.w * c.z, r.h * c.z); ctx.strokeRect(p.x, p.y, r.w * c.z, r.h * c.z)
     }
+  }
+
+  /** Etiqueta com o que o botão sob o ponteiro faz. */
+  private tip(ctx: CanvasRenderingContext2D, text: string, at: Pt, align: 'center' | 'left') {
+    const theme = get().theme
+    ctx.font = `500 13px ${FONTS.texto.css}`
+    const w = ctx.measureText(text).width + 18, x = align === 'center' ? at.x - w / 2 : at.x
+    ctx.fillStyle = ACCENT[theme]
+    ctx.beginPath(); ctx.roundRect(x, at.y - 12, w, 24, 7); ctx.fill()
+    ctx.fillStyle = PAPER[theme]; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+    ctx.fillText(text, x + w / 2, at.y + 0.5)
   }
 
   // ---- Alças ---------------------------------------------------------------
@@ -263,7 +291,7 @@ export class Board {
   }
 
   /** Bolinhas de conexão rápida: clicar cria uma forma ligada, arrastar cria uma seta. */
-  private dots(): { p: Pt; dir: Dir; el: BoxEl }[] {
+  private dots(): Dot[] {
     const [e, more] = selected()
     if (!e || more || !['shape', 'icon', 'board'].includes(e.type) || e.type === 'link' || (e.type === 'shape' && e.kind === 'boundary') || e.locked || e.angle) return []
     const off = 24 / camera().z, c = center(e)
@@ -272,6 +300,24 @@ export class Board {
       { dir: 'n', el: e, p: { x: c.x, y: e.y - off } }, { dir: 's', el: e, p: { x: c.x, y: below.y + below.h + off } },
       { dir: 'e', el: e, p: { x: e.x + e.w + off, y: c.y } }, { dir: 'w', el: e, p: { x: e.x - off, y: c.y } },
     ]
+  }
+
+  /** Centro, na tela, do botão que escolhe a forma: logo depois do +, para fora. */
+  private chooseAt(q: Dot): Pt {
+    const c = camera(), v = VEC[q.dir]
+    return { x: (q.p.x - c.x) * c.z + v.x * CHOOSE, y: (q.p.y - c.y) * c.z + v.y * CHOOSE }
+  }
+  /** Mostra os dois botões ao chegar no + e os mantém enquanto o ponteiro estiver sobre um deles ou entre os dois. */
+  private reveal() {
+    const h = this.hover
+    this.shown = (h && !this.mode && get().tool === 'select' && this.dots().find((q) => {
+      const p2 = this.chooseAt(q), v = VEC[q.dir], p = { x: p2.x - v.x * CHOOSE, y: p2.y - v.y * CHOOSE }
+      return dist(h, p) < 12 || (this.shown === q.dir && distToSegment(h, p, p2) < 13)
+    })?.dir) || null
+  }
+  private ask(q: Dot) {
+    const p = this.chooseAt(q)
+    this.onChoose({ id: q.el.id, dir: q.dir, at: { x: p.x + viewport.x, y: p.y + viewport.y }, repeats: q.el.type !== 'board' })
   }
 
   private vias(e: LinkEl): { p: Pt; index: number; real: boolean }[] {
@@ -398,6 +444,8 @@ export class Board {
         this.start(e, { k: 'resize', handle: h.h, start: picks, box: { x: box.x, y: box.y, w: box.w, h: box.h } })
         return
       }
+      const pickDot = this.dots().find((x) => this.shown === x.dir && dist(this.chooseAt(x), sp) < 12)
+      if (pickDot) { this.start(e, { k: 'choose', dot: pickDot, from: sp }); return }
       const q = this.dots().find((x) => near(x.p, 12))
       if (q && ensureLayer()) {
         beginGesture()
@@ -459,6 +507,7 @@ export class Board {
     if (!m) {
       if (['link', 'line'].includes(get().tool)) this.endAt(p, e)
       else this.bind = null
+      this.reveal()
       this.cursor(e)
       this.draw()
       return
@@ -633,12 +682,10 @@ export class Board {
       case 'link': {
         const l = elements().find((x) => x.id === m.id) as LinkEl
         if (m.fresh && dist(m.from, p) * z < 6) {
-          if (m.dot && m.dot.el.type !== 'board') {
-            const next = this.sprout(m.dot.el, m.dot.dir)
-            change((els) => [...els.map((x) => (x.id === l.id ? { ...l, a: { ...l.a, u: undefined, v: undefined }, b: { x: next.x, y: next.y, id: next.id } } : x)), next])
-            endGesture()
-            set({ selection: [next.id], editing: next.id })
-          } else cancelGesture()
+          cancelGesture()
+          // Um portal não se repete: ali o + já pergunta qual é a forma.
+          if (m.dot?.el.type === 'board') this.ask({ el: m.dot.el, dir: m.dot.dir, p: m.from })
+          else if (m.dot) this.sprout(m.dot.el.id, m.dot.dir)
           break
         }
         if (m.fresh) done({ selection: [l.id] })
@@ -647,6 +694,7 @@ export class Board {
       }
       case 'draw': endGesture(); break
       case 'erase': if (m.ids.size) remove([...m.ids]); break
+      case 'choose': if (dist(m.from, this.local(e)) < 8) this.ask(m.dot); break
       case 'badge': if (dist(m.from, this.local(e)) < 6) void openBoard(m.board); break
     }
     this.cursor(e)
@@ -654,7 +702,7 @@ export class Board {
   }
 
   private cancel = () => {
-    if (this.mode && this.mode.k !== 'pan' && this.mode.k !== 'marquee' && this.mode.k !== 'erase' && this.mode.k !== 'badge') cancelGesture()
+    if (this.mode && this.mode.k !== 'pan' && this.mode.k !== 'marquee' && this.mode.k !== 'erase' && this.mode.k !== 'badge' && this.mode.k !== 'choose') cancelGesture()
     this.mode = null; this.guides = []; this.bind = null
     this.cursor(); this.draw()
   }
@@ -673,6 +721,8 @@ export class Board {
 
   private context(e: MouseEvent) {
     this.cancel()
+    const sp = this.local(e), q = get().tool === 'select' ? this.dots().find((x) => dist(x.p, toWorld(sp)) * camera().z < 12 || (this.shown === x.dir && dist(this.chooseAt(x), sp) < 12)) : null
+    if (q) { this.ask(q); return }
     const p = toWorld(this.local(e)), hit = Scene.of(elements()).at(p, 6 / camera().z, (x) => !x.held)
     if (hit && !get().selection.includes(hit.id)) set({ selection: withGroups([hit.id]) })
     if (!hit) set({ selection: [] })
@@ -705,7 +755,7 @@ export class Board {
       if (b && !(h && dist(h.p, p) < dist(b.p, p))) c = 'pointer'
       else if (near(this.rotateHandle(), 11)) c = 'grab'
       else if (h) c = CURSORS[h.h]
-      else if (this.dots().some((d) => near(d.p, 12))) c = 'pointer'
+      else if (this.shown) c = 'pointer'
       else if (picks.length === 1 && picks[0].type === 'link' && this.vias(picks[0]).some((v) => near(v.p, 9))) c = 'pointer'
       else if (Scene.of(elements()).at(p, 6 / z, isFree)) c = 'move'
     } else if (!m) return
@@ -732,19 +782,34 @@ export class Board {
     change((l) => [...l, t], { selection: [t.id], editing: t.id, tool: 'select' })
   }
 
-  /** Cria uma forma igual, ao lado, procurando um lugar livre. */
-  private sprout(el: BoxEl, dir: Dir): BoxEl {
-    const v = VEC[dir], gap = v.x ? 90 : 70, side = v.x ? { x: 0, y: 1 } : { x: 1, y: 0 }
-    const list = elements().filter((x) => isBox(x) && !(x.type === 'shape' && x.kind === 'boundary')) as BoxEl[]
-    const base = { ...el, id: uid(), seed: newSeed(), text: '', group: undefined, goto: undefined } as BoxEl
+  /** Cria ao lado uma forma já ligada: igual à atual ou, com `kind`, da forma pedida e com o mesmo estilo. */
+  sprout(id: string, dir: Dir, kind?: ShapeKind) {
+    const el = elements().find((x) => x.id === id)
+    if (!isBox(el) || !ensureLayer()) return
+    const next = this.freeSpot(el, dir, kind ? this.variant(el, kind) : ({ ...el, id: uid(), seed: newSeed(), text: '', group: undefined, goto: undefined } as BoxEl))
+    const l = this.newLink({ x: el.x, y: el.y, id }, { x: next.x, y: next.y, id: next.id })
+    // As tabelas já vêm com um texto de exemplo, que fica selecionado para trocar.
+    change((els) => [...els, l, next], { selection: [next.id], editing: next.id })
+  }
+
+  private variant(el: BoxEl, kind: ShapeKind): BoxEl {
+    if (el.type !== 'shape') return fit(this.newShape({ x: 0, y: 0 }, kind))
+    const { stroke, fill, fillStyle, width, dash, finish, opacity, font, fontSize, textColor, layer } = el
+    // Uma nota sem preenchimento não parece nota: nesse caso ela mantém a cor dela.
+    return fit(makeShape(kind, 0, 0, { stroke, fill: kind === 'note' && fill === 'none' ? undefined : fill, fillStyle, width, dash, finish, opacity, font, fontSize, textColor, layer, align: kind === 'table' ? 'left' : 'center' }))
+  }
+
+  /** Coloca a forma nova alinhada à atual; se o lugar estiver ocupado, procura outro ao lado. */
+  private freeSpot(el: BoxEl, dir: Dir, made: BoxEl): BoxEl {
+    const v = VEC[dir], gap = v.x ? 90 : 70, c = center(el)
+    const list = elements().filter((x) => isBox(x) && !x.off && !(x.type === 'shape' && x.kind === 'boundary')) as BoxEl[]
+    const x = v.x > 0 ? el.x + el.w + gap : v.x < 0 ? el.x - gap - made.w : c.x - made.w / 2
+    const y = v.y > 0 ? el.y + el.h + gap : v.y < 0 ? el.y - gap - made.h : c.y - made.h / 2
     for (let i = 0; i < 12; i++) {
-      const k = Math.ceil(i / 2) * (i % 2 ? 1 : -1)
-      const at = {
-        ...base, x: el.x + v.x * (el.w + gap) + side.x * k * (el.w + 40), y: el.y + v.y * (el.h + gap) + side.y * k * (el.h + 40),
-      }
-      if (!list.some((x) => intersects(inflate(boxBounds(x), 6), at))) return at
+      const k = Math.ceil(i / 2) * (i % 2 ? 1 : -1), at = { ...made, x: x + (v.x ? 0 : k * (made.w + 40)), y: y + (v.x ? k * (made.h + 40) : 0) }
+      if (!list.some((o) => intersects(inflate(boxBounds(o), 6), at))) return at
     }
-    return { ...base, x: el.x + v.x * (el.w + gap), y: el.y + v.y * (el.h + gap) }
+    return { ...made, x, y }
   }
 
   /** Solta uma forma da biblioteca no quadro. */

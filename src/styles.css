@@ -346,6 +346,14 @@ output { width: 40px; text-align: right; color: var(--tinta-2); font-variant-num
 .map-help .soft { pointer-events: auto; background: var(--vidro-forte); box-shadow: 0 0 0 1px var(--linha); }
 .map .nothing { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 
+/* Forma nova ao lado da atual */
+.shape-picker { position: fixed; z-index: 12; width: 256px; padding: 8px; display: grid; gap: 8px; border-radius: 13px; background: var(--vidro-forte); border: 1px solid var(--linha); box-shadow: var(--sombra), inset 0 1px 0 var(--brilho); backdrop-filter: blur(18px) saturate(1.15); animation: abrir 0.13s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.shape-picker .again { display: flex; align-items: center; justify-content: center; gap: 8px; height: 34px; border-radius: 9px; background: var(--leve); }
+.shape-picker section > div { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; margin-top: 2px; }
+.shape-picker section button { display: grid; place-items: center; height: 36px; border-radius: 8px; }
+.shape-picker button:hover, .shape-picker button:focus-visible { background: var(--leve-2); }
+.shape-picker h2 { padding-left: 4px; }
+
 /* Conexões */
 .ties-box { position: relative; }
 .popover { position: absolute; right: 0; top: 38px; width: 290px; max-height: 70vh; overflow-y: auto; padding: 12px; border-radius: 13px; background: var(--vidro-forte); display: grid; gap: 12px; animation: abrir 0.16s cubic-bezier(0.2, 0.8, 0.3, 1); transform-origin: 80% 0; z-index: 9; }

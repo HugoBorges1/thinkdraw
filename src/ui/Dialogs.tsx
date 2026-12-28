@@ -151,7 +151,7 @@ function Export() {
 
 const GESTURES: [string, string][] = [
   ['Arrastar com Espaço ou botão do meio', 'Move a tela'], ['Ctrl + rolagem', 'Aproxima e afasta'], ['Duplo clique no vazio', 'Escreve um texto'], ['Duplo clique numa forma', 'Edita o texto dela'],
-  ['Duplo clique num portal', 'Abre o outro board'], ['Clicar na bolinha ao lado da forma', 'Cria outra forma já ligada'], ['Arrastar a bolinha', 'Puxa um conector'], ['Alt ao arrastar', 'Deixa uma cópia no lugar'], ['Shift ao desenhar', 'Mantém a proporção'], ['Ctrl ao arrastar', 'Ignora o encaixe'],
+  ['Duplo clique num portal', 'Abre o outro board'], ['Clicar no + ao lado da forma', 'Cria outra igual, já ligada'], ['Clicar no botão junto do +', 'Escolhe a forma nova'], ['Arrastar o +', 'Puxa um conector'], ['Alt ao arrastar', 'Deixa uma cópia no lugar'], ['Shift ao desenhar', 'Mantém a proporção'], ['Ctrl ao arrastar', 'Ignora o encaixe'],
 ]
 function Shortcuts() {
   const groups = [...new Set(ACTIONS.map((a) => a.grupo))]

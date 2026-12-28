@@ -9,13 +9,14 @@ import type { ShapeKind } from '../core/types'
 import { dropFiles } from '../files'
 import { importWeb, place } from '../icons'
 import { addPage, cameraOf, duplicatePage, elementsOf, get, goToPage, isDirty, layersOf, moveToLayer, movePage, removePage, renamePage, select, set, toWorld, useApp, viewport, type Tool } from '../state/store'
-import { Board, typing } from './board'
+import { Board, typing, type Sprout } from './board'
 import { Dialogs } from './Dialogs'
 import { Editor } from './Editor'
 import { Home } from './Home'
 import { ICON_DRAG, IconPanel, WEB_DRAG } from './IconPanel'
 import { Inspector } from './Inspector'
 import { Layers } from './Layers'
+import { ShapePicker } from './ShapePicker'
 import { IconButton, Menu, ShapeIcon, Thumb, type MenuState } from './parts'
 
 const DRAG = 'application/x-prancheta-forma'
@@ -66,9 +67,11 @@ class Safe extends Component<{ children: ReactNode }, { error: Error | null }> {
 
 function Workspace({ openMenu }: { openMenu: (m: MenuState) => void }) {
   const root = useRef<HTMLDivElement>(null), base = useRef<HTMLCanvasElement>(null), top = useRef<HTMLCanvasElement>(null), board = useRef<Board | null>(null)
+  const [choosing, setChoosing] = useState<Sprout | null>(null), stopChoosing = useCallback(() => setChoosing(null), [])
   // Antes da pintura, para a troca de tela já encontrar o quadro desenhado.
   useLayoutEffect(() => {
     const b = (board.current = new Board(root.current!, base.current!, top.current!))
+    b.onChoose = setChoosing
     b.onMenu = ({ x, y }) => openMenu({
       x, y,
       extra: get().selection.length && layersOf(get()).length > 1 ? layersOf(get()).toReversed().filter((l) => !l.hidden && !l.locked && elementsOf(get()).some((e) => e.layer !== l.id && get().selection.includes(e.id))).map((l) => ({ nome: `Mover para ${l.name}`, run: () => moveToLayer(get().selection, l.id) })) : [],
@@ -115,6 +118,7 @@ function Workspace({ openMenu }: { openMenu: (m: MenuState) => void }) {
         </div>
       </main>
       <Footer openMenu={openMenu} />
+      {choosing && <ShapePicker from={choosing} close={stopChoosing} onPick={(kind) => { setChoosing(null); board.current?.sprout(choosing.id, choosing.dir, kind) }} />}
     </>
   )
 }

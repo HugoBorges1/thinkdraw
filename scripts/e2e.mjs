@@ -94,6 +94,16 @@ const flows = {
     await page.mouse.click(604, 245); await k.type('Novo'); await k.press('Escape')
     ;[{ elements: e }] = await saved(t, dir)
     assert.equal(e.length, 7, 'criou forma e seta'); assert.ok(e.some((x) => x.text === 'Novo'))
+    // o segundo botão, junto do +, abre a caixinha para escolher a forma
+    const n0 = e.length; await k.press('Escape'); await page.mouse.click(440, 215); await page.mouse.move(604, 245); await page.waitForTimeout(80); await t.shot('mais')
+    await page.mouse.move(629, 245, { steps: 4 }); await page.mouse.down(); await page.mouse.up(); await page.waitForSelector('.shape-picker'); await page.waitForTimeout(200); await t.shot('escolher-forma')
+    await page.click('.shape-picker [aria-label="Banco de dados"]'); await k.type('Réplica'); await k.press('Escape')
+    ;[{ elements: e }] = await saved(t, dir); assert.equal(e.length, n0 + 2); const born = e.at(-1), tie = e.at(-2)
+    assert.deepEqual([born.kind, born.text, born.stroke, born.finish], ['database', 'Réplica', e[0].stroke, e[0].finish]); assert.deepEqual([tie.a.id, tie.b.id], [e[0].id, born.id])
+    // um Ctrl+Z desfaz o texto e outro desfaz forma e seta juntas; Esc fecha sem criar nada; o botão direito no + também abre
+    await k.press('Control+z'); await k.press('Control+z'); [{ elements: e }] = await saved(t, dir); assert.equal(e.length, n0)
+    await k.press('Escape'); await page.mouse.click(440, 215); await page.mouse.click(604, 245, { button: 'right' }); await page.waitForSelector('.shape-picker .again'); await k.press('Escape'); assert.equal(await page.locator('.shape-picker').count(), 0)
+    await page.mouse.click(604, 245, { button: 'right' }); await k.press('Enter'); await k.press('Escape'); [{ elements: e }] = await saved(t, dir); assert.equal(e.length, n0 + 2); assert.equal(e.at(-1).kind, e[0].kind, 'Enter repete a atual'); await k.press('Control+z')
     // borracha
     await k.press('e'); await drag(page, [500, 540], [540, 640]); await k.press('v')
     ;[{ elements: e }] = await saved(t, dir); assert.ok(!e.some((x) => x.type === 'draw'), 'apagou')
